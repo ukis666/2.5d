@@ -12,14 +12,21 @@
   <exec_depend>joint_state_publisher</exec_depend>
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
   <exec_depend>monolidar_25d_description</exec_depend>
   <exec_depend>monolidar_25d_fusion</exec_depend>
   <exec_depend>monolidar_25d_memory</exec_depend>
   <exec_depend>monolidar_25d_perception</exec_depend>
   <exec_depend>monolidar_25d_worlds</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
   <exec_depend>robot_state_publisher</exec_depend>
   <exec_depend>ros_gz_bridge</exec_depend>
   <exec_depend>ros_gz_sim</exec_depend>
+  <exec_depend>rosgraph_msgs</exec_depend>
+  <exec_depend>rviz2</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>tf2_msgs</exec_depend>
+  <exec_depend>tf2_ros</exec_depend>
   <exec_depend>xacro</exec_depend>
 
   <export>

@@ -52,6 +52,32 @@
       <pose>0 0 -0.05 0 0 0</pose>
     </model>
 
+    <model name="semantic_debug_box">
+      <static>true</static>
+      <link name="box_link">
+        <collision name="collision">
+          <geometry>
+            <box>
+              <size>0.30 0.30 0.60</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>0.30 0.30 0.60</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.05 0.65 0.22 1</ambient>
+            <diffuse>0.05 0.65 0.22 1</diffuse>
+            <specular>0.25 0.25 0.25 1</specular>
+          </material>
+        </visual>
+      </link>
+      <pose>1.35 0 0.30 0 0 0</pose>
+    </model>
+
     <model name="wall_north">
       <static>true</static>
       <link name="wall_link">

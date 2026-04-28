@@ -16,6 +16,7 @@
 #include "monolidar_25d_msgs/msg/detection2_d_array.hpp"
 #include "monolidar_25d_msgs/msg/semantic_observation.hpp"
 #include "rclcpp/rclcpp.hpp"
+#include "sensor_msgs/msg/camera_info.hpp"
 #include "sensor_msgs/msg/laser_scan.hpp"
 #include "tf2/time.h"
 #include "tf2_geometry_msgs/tf2_geometry_msgs.hpp"
@@ -59,14 +60,19 @@ public:
       detections_topic_, 10,
       std::bind(&SemanticFusionNode::onDetections, this, std::placeholders::_1));
 
+    camera_info_sub_ = create_subscription<sensor_msgs::msg::CameraInfo>(
+      camera_info_topic_, rclcpp::SensorDataQoS(),
+      std::bind(&SemanticFusionNode::onCameraInfo, this, std::placeholders::_1));
+
     observations_pub_ =
       create_publisher<monolidar_25d_msgs::msg::SemanticObservation>(observations_topic_, 10);
 
     RCLCPP_INFO(
       get_logger(),
-      "Semantic fusion using bbox/mask sectors: detections=%s scan=%s output=%s map=%s base=%s",
-      detections_topic_.c_str(), scan_topic_.c_str(), observations_topic_.c_str(),
-      map_frame_id_.c_str(), base_frame_id_.c_str());
+      "Semantic fusion using bbox/mask sectors: detections=%s scan=%s camera_info=%s output=%s "
+      "map=%s base=%s",
+      detections_topic_.c_str(), scan_topic_.c_str(), camera_info_topic_.c_str(),
+      observations_topic_.c_str(), map_frame_id_.c_str(), base_frame_id_.c_str());
     RCLCPP_INFO(
       get_logger(),
       "Fusion calibration: theta_C=%.4f rad theta_L=%.4f rad camera_xyz=[%.3f %.3f %.3f] "
@@ -109,6 +115,7 @@ private:
   {
     detections_topic_ = declare_parameter<std::string>("detections_topic", "/detections");
     scan_topic_ = declare_parameter<std::string>("scan_topic", "/scan");
+    camera_info_topic_ = declare_parameter<std::string>("camera_info_topic", "/camera/camera_info");
     observations_topic_ =
       declare_parameter<std::string>("semantic_observations_topic", "/semantic_observations");
     map_frame_id_ = declare_parameter<std::string>("map_frame_id", "map");
@@ -218,6 +225,44 @@ private:
     RCLCPP_INFO_ONCE(
       get_logger(), "Received LaserScan with %zu beams in frame '%s'", msg->ranges.size(),
       msg->header.frame_id.c_str());
+  }
+
+  void onCameraInfo(const sensor_msgs::msg::CameraInfo::SharedPtr msg)
+  {
+    bool changed = false;
+    if (msg->width > 0U && static_cast<int>(msg->width) != image_width_) {
+      image_width_ = static_cast<int>(msg->width);
+      changed = true;
+    }
+    if (msg->height > 0U && static_cast<int>(msg->height) != image_height_) {
+      image_height_ = static_cast<int>(msg->height);
+      changed = true;
+    }
+    if (msg->k[0] > 0.0 && msg->k[0] != camera_fx_px_) {
+      camera_fx_px_ = msg->k[0];
+      changed = true;
+    }
+    if (msg->k[4] > 0.0 && msg->k[4] != camera_fy_px_) {
+      camera_fy_px_ = msg->k[4];
+      changed = true;
+    }
+    if (msg->k[2] > 0.0 && msg->k[2] != camera_cx_px_) {
+      camera_cx_px_ = msg->k[2];
+      changed = true;
+    }
+    if (msg->k[5] > 0.0 && msg->k[5] != camera_cy_px_) {
+      camera_cy_px_ = msg->k[5];
+      changed = true;
+    }
+
+    if (changed) {
+      rebuildLuts();
+    }
+
+    RCLCPP_INFO_ONCE(
+      get_logger(), "Received CameraInfo %ux%u frame='%s' fx=%.2f fy=%.2f cx=%.2f cy=%.2f",
+      msg->width, msg->height, msg->header.frame_id.c_str(), camera_fx_px_, camera_fy_px_,
+      camera_cx_px_, camera_cy_px_);
   }
 
   void onDetections(const monolidar_25d_msgs::msg::Detection2DArray::SharedPtr msg)
@@ -624,6 +669,7 @@ private:
 
   std::string detections_topic_;
   std::string scan_topic_;
+  std::string camera_info_topic_;
   std::string observations_topic_;
   std::string map_frame_id_;
   std::string base_frame_id_;
@@ -676,6 +722,7 @@ private:
 
   sensor_msgs::msg::LaserScan::SharedPtr latest_scan_;
   rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr scan_sub_;
+  rclcpp::Subscription<sensor_msgs::msg::CameraInfo>::SharedPtr camera_info_sub_;
   rclcpp::Subscription<monolidar_25d_msgs::msg::Detection2DArray>::SharedPtr detections_sub_;
   rclcpp::Publisher<monolidar_25d_msgs::msg::SemanticObservation>::SharedPtr observations_pub_;
   std::unique_ptr<tf2_ros::Buffer> tf_buffer_;

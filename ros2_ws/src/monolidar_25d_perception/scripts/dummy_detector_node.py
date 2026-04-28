@@ -20,8 +20,9 @@ class DummyDetectorNode(Node):
         self.declare_parameter("confidence", 0.80)
         self.declare_parameter("image_width", 640)
         self.declare_parameter("image_height", 480)
-        self.declare_parameter("bbox_width", 96)
-        self.declare_parameter("bbox_height", 144)
+        self.declare_parameter("bbox_width", 160)
+        self.declare_parameter("bbox_height", 220)
+        self.declare_parameter("oscillate", False)
 
         topic = self.get_parameter("detections_topic").get_parameter_value().string_value
         rate_hz = self.get_parameter("publish_rate_hz").get_parameter_value().double_value
@@ -39,8 +40,11 @@ class DummyDetectorNode(Node):
         bbox_width = self.get_parameter("bbox_width").get_parameter_value().integer_value
         bbox_height = self.get_parameter("bbox_height").get_parameter_value().integer_value
 
-        # TODO: Replace synthetic bbox generation with a camera detector or Gazebo oracle projection.
-        center_x = 0.5 * width + 0.2 * width * math.sin(self.phase_)
+        # TODO: Replace this pre-SLAM smoke-test bbox with a camera detector or Gazebo oracle projection.
+        if self.get_parameter("oscillate").get_parameter_value().bool_value:
+            center_x = 0.5 * width + 0.2 * width * math.sin(self.phase_)
+        else:
+            center_x = 0.5 * width
         center_y = 0.5 * height
         self.phase_ += 0.18
 

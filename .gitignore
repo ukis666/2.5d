@@ -1,5 +1,41 @@
-/ros2_ws/build/
-/ros2_ws/install/
-/ros2_ws/log/
+# ROS 2 / colcon
+ros2_ws/build/
+ros2_ws/install/
+ros2_ws/log/
+
+# Python
 __pycache__/
 *.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# C/C++
+*.o
+*.so
+*.a
+*.out
+
+# Gazebo / ROS runtime
+.gazebo/
+*.bag
+*.db3
+*.mcap
+bags/
+rosbag2_*/
+
+# RViz generated
+frames.pdf
+frames_*.pdf
+
+# Logs
+*.log
+*.tmp
+
+# OS/editor
+.DS_Store
+.vscode/
+.idea/
+*~

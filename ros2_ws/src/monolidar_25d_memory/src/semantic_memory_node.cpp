@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -22,9 +23,10 @@ public:
       declare_parameter<std::string>("semantic_observations_topic", "/semantic_observations");
     objects_topic_ = declare_parameter<std::string>("semantic_objects_topic", "/semantic_objects");
     markers_topic_ = declare_parameter<std::string>("semantic_markers_topic", "/semantic_markers");
-    frame_id_ = declare_parameter<std::string>("frame_id", "base_link");
+    frame_id_ = declare_parameter<std::string>("frame_id", "map");
     association_radius_m_ = declare_parameter<double>("association_radius_m", 0.75);
     marker_scale_m_ = declare_parameter<double>("marker_scale_m", 0.25);
+    marker_publish_rate_hz_ = declare_parameter<double>("marker_publish_rate_hz", 3.0);
 
     observations_sub_ = create_subscription<monolidar_25d_msgs::msg::SemanticObservation>(
       observations_topic_, 10,
@@ -33,9 +35,19 @@ public:
       create_publisher<monolidar_25d_msgs::msg::SemanticObjectArray>(objects_topic_, 10);
     markers_pub_ =
       create_publisher<visualization_msgs::msg::MarkerArray>(markers_topic_, 10);
+    const auto marker_period = std::chrono::duration<double>(
+      1.0 / std::max(0.1, marker_publish_rate_hz_));
+    marker_timer_ = create_wall_timer(marker_period, [this]() {
+      if (!objects_.empty()) {
+        publishObjectsAndMarkers(now());
+      }
+    });
 
-    RCLCPP_INFO(get_logger(), "Semantic memory placeholder listening to %s",
-      observations_topic_.c_str());
+    RCLCPP_INFO(
+      get_logger(),
+      "Pre-SLAM semantic memory smoke test listening to %s, publishing %s and %s in frame %s",
+      observations_topic_.c_str(), objects_topic_.c_str(), markers_topic_.c_str(),
+      frame_id_.c_str());
   }
 
 private:
@@ -137,7 +149,7 @@ private:
       marker.header.stamp = stamp;
       marker.header.frame_id = object.header.frame_id.empty() ? frame_id_ : object.header.frame_id;
       marker.ns = "semantic_objects";
-      marker.id = static_cast<int>(id);
+      marker.id = static_cast<int>(id * 10U);
       marker.type = visualization_msgs::msg::Marker::SPHERE;
       marker.action = visualization_msgs::msg::Marker::ADD;
       marker.pose.position = object.position;
@@ -145,17 +157,55 @@ private:
       marker.pose.orientation.w = 1.0;
       marker.scale.x = marker_scale_m_;
       marker.scale.y = marker_scale_m_;
-      marker.scale.z = std::max(0.10F, object.height_max - object.height_min);
+      marker.scale.z = marker_scale_m_;
       marker.color.r = 0.10F;
       marker.color.g = 0.75F;
       marker.color.b = 0.25F;
       marker.color.a = 0.85F;
       marker_array.markers.push_back(marker);
 
+      auto height_marker = visualization_msgs::msg::Marker();
+      height_marker.header = marker.header;
+      height_marker.ns = "semantic_object_height_bands";
+      height_marker.id = static_cast<int>(id * 10U + 1U);
+      height_marker.type = visualization_msgs::msg::Marker::LINE_LIST;
+      height_marker.action = visualization_msgs::msg::Marker::ADD;
+      height_marker.pose.orientation.w = 1.0;
+      height_marker.scale.x = 0.04;
+      height_marker.color.r = 1.0F;
+      height_marker.color.g = 0.76F;
+      height_marker.color.b = 0.10F;
+      height_marker.color.a = 1.0F;
+      auto low_point = object.position;
+      auto high_point = object.position;
+      low_point.z = object.height_min;
+      high_point.z = object.height_max;
+      height_marker.points.push_back(low_point);
+      height_marker.points.push_back(high_point);
+      marker_array.markers.push_back(height_marker);
+
+      auto band_marker = visualization_msgs::msg::Marker();
+      band_marker.header = marker.header;
+      band_marker.ns = "semantic_object_height_boxes";
+      band_marker.id = static_cast<int>(id * 10U + 2U);
+      band_marker.type = visualization_msgs::msg::Marker::CUBE;
+      band_marker.action = visualization_msgs::msg::Marker::ADD;
+      band_marker.pose.position = object.position;
+      band_marker.pose.position.z = 0.5 * (object.height_min + object.height_max);
+      band_marker.pose.orientation.w = 1.0;
+      band_marker.scale.x = std::max(0.08, marker_scale_m_ * 0.7);
+      band_marker.scale.y = std::max(0.08, marker_scale_m_ * 0.7);
+      band_marker.scale.z = std::max(0.08F, object.height_max - object.height_min);
+      band_marker.color.r = 0.10F;
+      band_marker.color.g = 0.65F;
+      band_marker.color.b = 1.0F;
+      band_marker.color.a = 0.25F;
+      marker_array.markers.push_back(band_marker);
+
       auto text_marker = visualization_msgs::msg::Marker();
       text_marker.header = marker.header;
       text_marker.ns = "semantic_object_labels";
-      text_marker.id = static_cast<int>(10000U + id);
+      text_marker.id = static_cast<int>(id * 10U + 3U);
       text_marker.type = visualization_msgs::msg::Marker::TEXT_VIEW_FACING;
       text_marker.action = visualization_msgs::msg::Marker::ADD;
       text_marker.pose = marker.pose;
@@ -179,12 +229,14 @@ private:
   std::string frame_id_;
   double association_radius_m_{0.75};
   double marker_scale_m_{0.25};
+  double marker_publish_rate_hz_{3.0};
   std::uint32_t next_object_id_{1};
 
   std::map<std::uint32_t, MemoryObject> objects_;
   rclcpp::Subscription<monolidar_25d_msgs::msg::SemanticObservation>::SharedPtr observations_sub_;
   rclcpp::Publisher<monolidar_25d_msgs::msg::SemanticObjectArray>::SharedPtr objects_pub_;
   rclcpp::Publisher<visualization_msgs::msg::MarkerArray>::SharedPtr markers_pub_;
+  rclcpp::TimerBase::SharedPtr marker_timer_;
 };
 
 int main(int argc, char ** argv)

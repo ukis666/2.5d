@@ -17,14 +17,9 @@ def generate_launch_description():
         [FindPackageShare("monolidar_25d_description"), "urdf", "monolidar_25d.urdf.xacro"]
     )
     robot_description = Command([FindExecutable(name="xacro"), " ", xacro_file])
-
-    sensor_bridges = [
-        "/scan@sensor_msgs/msg/LaserScan[gz.msgs.LaserScan",
-        "/imu/data@sensor_msgs/msg/Imu[gz.msgs.IMU",
-        "/camera/image_raw@sensor_msgs/msg/Image[gz.msgs.Image",
-        "/camera/camera_info@sensor_msgs/msg/CameraInfo[gz.msgs.CameraInfo",
-        "/cmd_vel@geometry_msgs/msg/Twist]gz.msgs.Twist",
-    ]
+    bridge_config = PathJoinSubstitution(
+        [FindPackageShare("monolidar_25d_bringup"), "config", "gz_bridge.yaml"]
+    )
 
     return LaunchDescription(
         [
@@ -75,10 +70,14 @@ def generate_launch_description():
             ),
             Node(
                 package="ros_gz_bridge",
-                executable="parameter_bridge",
-                name="sensor_bridge",
-                arguments=sensor_bridges,
-                parameters=[{"use_sim_time": use_sim_time}],
+                executable="bridge_node",
+                name="gz_bridge",
+                parameters=[
+                    {
+                        "use_sim_time": use_sim_time,
+                        "config_file": bridge_config,
+                    }
+                ],
                 output="screen",
             ),
         ]
