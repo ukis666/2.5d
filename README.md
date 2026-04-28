@@ -1,53 +1,248 @@
 # MonoLiDAR 2.5D ROS 2 Workspace
 
-ROS 2 Jazzy workspace skeleton for a semantic 2.5D indoor mapping system using one monocular camera, one IMU, and one 2D LiDAR.
+ROS 2 Jazzy workspace for a semantic 2.5D indoor mapping system using one monocular camera,
+one IMU, and one 2D LiDAR similar to an RPLIDAR A1M8.
 
-The current simulation bringup is pre-SLAM. `full_sim.launch.py` publishes a documented temporary identity `map -> odom` static transform so RViz can use `map` as its fixed frame. Disable it with `pre_slam_static_map_tf:=false` once a real SLAM node owns `map -> odom`.
+The scientific target is not dense 3D reconstruction. The target is a semantic 2.5D memory layer
+over a 2D SLAM map:
 
-## Clean Build
+```text
+LiDAR + IMU -> yaw de-skew, 2D pose, distance-field scan matching, occupancy grid
+Camera      -> semantic class, bbox/mask, horizontal angle, vertical angle
+Fusion      -> bbox/mask -> LiDAR sector -> robust range -> 2.5D observation
+Memory      -> spatial-hash semantic objects with p_M, z_min, z_max, confidence, covariance
+```
+
+Required final chain:
+
+```text
+S_2.5D =
+SpatialMemory(
+  CameraLiDARSectorFuse(
+    Det(I),
+    DF-SLAM_2D(YawDeskew_IMU(L)),
+    U
+  )
+)
+```
+
+## Current State
+
+This repository is currently a working pre-SLAM simulation skeleton:
+
+- Gazebo starts with the robot model and sensors.
+- RViz uses `map` as the fixed frame.
+- `/scan`, `/imu/data`, `/camera/image_raw`, and `/camera/camera_info` are bridged from Gazebo.
+- `full_sim.launch.py` publishes a temporary identity `map -> odom` static transform in pre-SLAM mode.
+- A dummy detector can publish synthetic smoke-test detections.
+- A fixed-height LiDAR extrusion mapper exists only as a baseline/debug visualization layer.
+
+The fixed-height LiDAR extrusion is not the final method. Its outputs must stay clearly named as
+baseline/debug topics and must not be used as research evidence for semantic 2.5D mapping.
+
+## Workspace Layout
+
+The repository uses package boundaries that match the project documents:
+
+```text
+ros2_ws/src/monolidar_25d_description   URDF/Xacro, meshes, sensor calibration/config
+ros2_ws/src/monolidar_25d_worlds        Gazebo worlds and models
+ros2_ws/src/monolidar_25d_msgs          custom detection, observation, object messages
+ros2_ws/src/monolidar_25d_slam          LiDAR-IMU SLAM and baseline geometry/debug mapping
+ros2_ws/src/monolidar_25d_perception    detector, dummy detector, future oracle detector
+ros2_ws/src/monolidar_25d_fusion        camera-LiDAR sector fusion
+ros2_ws/src/monolidar_25d_memory        semantic object memory and markers
+ros2_ws/src/monolidar_25d_eval          evaluation-only metrics and ground-truth consumers
+ros2_ws/src/monolidar_25d_bringup       launch files, bridge config, RViz config
+```
+
+## Modes
+
+Pre-SLAM mode is the current runnable mode. It uses Gazebo odometry/TF and a temporary static
+`map -> odom` transform so RViz and debug nodes have a stable fixed frame. Disable it when a real
+SLAM node owns `map -> odom`:
+
+```bash
+ros2 launch monolidar_25d_bringup full_sim.launch.py use_sim_time:=true pre_slam_static_map_tf:=false
+```
+
+Future real SLAM mode must provide `map -> odom`, `/map`, pose diagnostics, yaw de-skew
+diagnostics, and scan-matching diagnostics from `monolidar_25d_slam`.
+
+Detector modes must remain explicit:
+
+- `detector_mode:=dummy`: synthetic smoke-test detections only. Current default.
+- `detector_mode:=oracle`: future opt-in simulation/debug detector that may use Gazebo ground truth.
+- real/image detector: future camera-only detector. It must not consume Gazebo ground truth.
+
+Ground truth may be used only in `monolidar_25d_eval` or explicit oracle detector mode. It must not
+feed final SLAM, fusion, memory, or mapping nodes.
+
+## Controlled Test Worlds
+
+Gazebo worlds live in `ros2_ws/src/monolidar_25d_worlds/worlds` and are installed with the
+`monolidar_25d_worlds` package. The launch argument `world:=...` accepts either an absolute world
+file path or one of these installed world names:
+
+- `empty_room`: four walls and floor for basic LiDAR, IMU, camera, and TF validation.
+- `height_test`: colored 0.5 m, 1.2 m, and 2.3 m blocks plus table and box objects for validating camera-conditioned `z_min` and `z_max`.
+- `furniture_room`: table, chair-like block, cabinet, and labeled door/wall surface for bbox-sector fusion and semantic memory tests.
+- `dynamic_room`: static clutter plus a simple person-like object driven by Gazebo's trajectory follower system for dynamic-object handling experiments.
+- `stress_sync`: compact asymmetric room with nearby colored obstacles for fast yaw, time gating, and future yaw de-skew stress tests.
+
+The semantic names and colors in these worlds are for controlled simulation, image segmentation
+debugging, and future oracle/evaluation tooling. They must not be consumed by final SLAM, fusion,
+memory, or mapping nodes.
+
+Example height validation launch:
 
 ```bash
 source /opt/ros/jazzy/setup.bash
-cd /home/uki/Masaüstü/2.5d/ros2_ws
+cd /home/uki/codex_ws/2_5d/ros2_ws
+source install/setup.bash
+ros2 launch monolidar_25d_bringup full_sim.launch.py world:=height_test use_sim_time:=true rviz:=true
+```
+
+## Build
+
+```bash
+source /opt/ros/jazzy/setup.bash
+cd /home/uki/codex_ws/2_5d/ros2_ws
+colcon build --symlink-install
+source install/setup.bash
+```
+
+For a clean rebuild:
+
+```bash
+source /opt/ros/jazzy/setup.bash
+cd /home/uki/codex_ws/2_5d/ros2_ws
 rm -rf build install log
 colcon build --symlink-install
 source install/setup.bash
 ```
 
-## Launch Full Simulation
+Do not use global `pip` installs for this workspace. Prefer ROS/Ubuntu packages through `rosdep`
+and `apt`; isolate and document any unavoidable Python dependency.
+
+## Run Commands
+
+Launch the current full simulation and semantic smoke-test pipeline:
 
 ```bash
 source /opt/ros/jazzy/setup.bash
-cd /home/uki/Masaüstü/2.5d/ros2_ws
+cd /home/uki/codex_ws/2_5d/ros2_ws
 source install/setup.bash
-ros2 launch monolidar_25d_bringup full_sim.launch.py use_sim_time:=true rviz:=true
+ros2 launch monolidar_25d_bringup full_sim.launch.py use_sim_time:=true rviz:=true detector_mode:=dummy
 ```
 
 Useful launch arguments:
 
 ```bash
-world:=/absolute/path/to/world.sdf
+world:=empty_room
+world:=height_test
+world:=/absolute/path/to/world.world
 detector_mode:=dummy
 rviz:=true
 pre_slam_static_map_tf:=true
 ```
 
-Gazebo publishes the simulated sensor data. `monolidar_25d_bringup/config/gz_bridge.yaml` applies supported bridge-level frame overrides for `/scan`, `/imu/data`, `/camera/image_raw`, and `/camera/camera_info` so no relay nodes are needed.
-
-`detector_mode:=dummy` is a pre-SLAM visualization smoke test only. It publishes a centered synthetic detection for the green box in front of the robot so the LiDAR-sector fusion and semantic memory marker path can be checked in RViz; it is not a final detector, SLAM result, or research metric source.
-
-## Verify Topics
-
-Run these in another terminal after the launch is up:
+Launch only Gazebo and the clock bridge:
 
 ```bash
 source /opt/ros/jazzy/setup.bash
-cd /home/uki/Masaüstü/2.5d/ros2_ws
+cd /home/uki/codex_ws/2_5d/ros2_ws
+source install/setup.bash
+ros2 launch monolidar_25d_bringup sim_world.launch.py use_sim_time:=true
+```
+
+Spawn the robot and Gazebo sensor bridge after the world is running:
+
+```bash
+source /opt/ros/jazzy/setup.bash
+cd /home/uki/codex_ws/2_5d/ros2_ws
+source install/setup.bash
+ros2 launch monolidar_25d_bringup spawn_robot.launch.py use_sim_time:=true
+```
+
+Launch the optional fixed-height LiDAR baseline/debug mapper while simulation is running:
+
+```bash
+source /opt/ros/jazzy/setup.bash
+cd /home/uki/codex_ws/2_5d/ros2_ws
+source install/setup.bash
+ros2 launch monolidar_25d_bringup geometry_25d.launch.py use_sim_time:=true
+```
+
+Open RViz manually:
+
+```bash
+source /opt/ros/jazzy/setup.bash
+cd /home/uki/codex_ws/2_5d/ros2_ws
+source install/setup.bash
+ros2 run rviz2 rviz2 -d $(ros2 pkg prefix monolidar_25d_bringup)/share/monolidar_25d_bringup/rviz/semantic_25d.rviz --ros-args -p use_sim_time:=true
+```
+
+## Topic Contracts
+
+Input topics:
+
+```text
+/scan                 sensor_msgs/msg/LaserScan       frame_id=laser_frame
+/imu/data             sensor_msgs/msg/Imu             frame_id=imu_link
+/camera/image_raw     sensor_msgs/msg/Image           frame_id=camera_optical_frame
+/camera/camera_info   sensor_msgs/msg/CameraInfo      frame_id=camera_optical_frame
+/tf                   tf2_msgs/msg/TFMessage
+/tf_static            tf2_msgs/msg/TFMessage
+```
+
+Semantic pipeline topics:
+
+```text
+/detections              monolidar_25d_msgs/msg/Detection2DArray
+/semantic_observations   monolidar_25d_msgs/msg/SemanticObservation
+/semantic_objects        monolidar_25d_msgs/msg/SemanticObjectArray
+/semantic_markers        visualization_msgs/msg/MarkerArray
+```
+
+Baseline/debug topics:
+
+```text
+/map_25d_baseline_points    sensor_msgs/msg/PointCloud2
+/map_25d_baseline_markers   visualization_msgs/msg/MarkerArray
+```
+
+Final semantic 2.5D topics reserved for the camera-conditioned map:
+
+```text
+/semantic_25d_points     sensor_msgs/msg/PointCloud2
+/semantic_25d_markers    visualization_msgs/msg/MarkerArray
+```
+
+Evaluation-only topics and artifacts:
+
+```text
+/sim/ground_truth/robot     evaluation/oracle-only ground truth pose, message type TODO
+/sim/ground_truth/objects   evaluation/oracle-only ground truth object list, message type TODO
+/metrics                    evaluation metrics summary, message type TODO
+metrics CSV files           evaluation artifacts written by monolidar_25d_eval
+```
+
+Current custom message files are in `ros2_ws/src/monolidar_25d_msgs/msg`. If a message contract is
+changed, update the message definition, launch parameters, README, and AGENTS.md together.
+
+## Verify Runtime
+
+List topics:
+
+```bash
+source /opt/ros/jazzy/setup.bash
+cd /home/uki/codex_ws/2_5d/ros2_ws
 source install/setup.bash
 ros2 topic list | sort
 ```
 
-Expected core topics include:
+Expected pre-SLAM topics include:
 
 ```text
 /camera/camera_info
@@ -63,25 +258,25 @@ Expected core topics include:
 /tf_static
 ```
 
-## Verify Frame IDs
+Verify sensor frame IDs:
 
 ```bash
-ros2 topic echo /scan --once | grep frame_id
-ros2 topic echo /imu/data --once | grep frame_id
-ros2 topic echo /camera/image_raw --once | grep frame_id
-ros2 topic echo /camera/camera_info --once | grep frame_id
+ros2 topic echo /scan --once --field header.frame_id
+ros2 topic echo /imu/data --once --field header.frame_id
+ros2 topic echo /camera/image_raw --once --field header.frame_id
+ros2 topic echo /camera/camera_info --once --field header.frame_id
 ```
 
 Expected:
 
 ```text
-frame_id: laser_frame
-frame_id: imu_link
-frame_id: camera_optical_frame
-frame_id: camera_optical_frame
+laser_frame
+imu_link
+camera_optical_frame
+camera_optical_frame
 ```
 
-## Verify TF
+Verify TF:
 
 ```bash
 ros2 run tf2_ros tf2_echo map laser_frame
@@ -89,7 +284,7 @@ ros2 run tf2_ros tf2_echo map imu_link
 ros2 run tf2_ros tf2_echo map camera_optical_frame
 ```
 
-Each command should print transforms instead of invalid frame errors. The intended pre-SLAM chain is:
+The intended pre-SLAM chain is:
 
 ```text
 map -> odom -> base_footprint -> base_link -> laser_frame
@@ -97,12 +292,23 @@ map -> odom -> base_footprint -> base_link -> imu_link
 map -> odom -> base_footprint -> base_link -> camera_link -> camera_optical_frame
 ```
 
-## Open RViz Manually
+`camera_link` and `camera_optical_frame` are not interchangeable. Projection and bbox-sector fusion
+must use the optical frame convention.
 
-If RViz was not launched:
+## Development Rules
+
+Keep ROS 2 Jazzy compatibility and use `ament` package conventions. Prefer C++ for core ROS nodes.
+Python is acceptable for dummy/oracle detectors, evaluation scripts, and small tooling.
+
+Do not rewrite the whole repository to make a narrow change. Do not remove the existing working
+launch flow while adding new modules. Every sprint must end with:
 
 ```bash
-ros2 run rviz2 rviz2 -d $(ros2 pkg prefix monolidar_25d_bringup)/share/monolidar_25d_bringup/rviz/semantic_25d.rviz --ros-args -p use_sim_time:=true
+source /opt/ros/jazzy/setup.bash
+cd /home/uki/codex_ws/2_5d/ros2_ws
+colcon build --symlink-install
 ```
 
-The RViz fixed frame is `map`. The map display is included but disabled by default because SLAM is not implemented yet.
+Every scientific module must expose diagnostics or debug topics sufficient to inspect its failure
+modes. Placeholder outputs are allowed only for smoke tests and must be clearly named/documented.
+Do not report dummy outputs, oracle outputs, or placeholder metrics as final research results.

@@ -1,0 +1,329 @@
+<?xml version="1.0"?>
+<sdf version="1.9">
+  <world name="furniture_room">
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+    <plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu"/>
+
+    <gravity>0 0 -9.80665</gravity>
+    <magnetic_field>6.0e-6 2.3e-5 -4.2e-5</magnetic_field>
+    <atmosphere type="adiabatic"/>
+
+    <light name="sun" type="directional">
+      <cast_shadows>true</cast_shadows>
+      <pose>0 0 6 0 0 0</pose>
+      <diffuse>0.82 0.82 0.82 1</diffuse>
+      <specular>0.2 0.2 0.2 1</specular>
+      <attenuation>
+        <range>1000</range>
+        <constant>0.9</constant>
+        <linear>0.01</linear>
+        <quadratic>0.001</quadratic>
+      </attenuation>
+      <direction>-0.45 0.3 -1</direction>
+    </light>
+
+    <model name="floor">
+      <static>true</static>
+      <pose>0 0 -0.05 0 0 0</pose>
+      <link name="floor_link">
+        <collision name="collision">
+          <geometry>
+            <box>
+              <size>8.0 6.0 0.1</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>8.0 6.0 0.1</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.50 0.50 0.48 1</ambient>
+            <diffuse>0.50 0.50 0.48 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="wall_north">
+      <static>true</static>
+      <pose>0 3.0 1.2 0 0 0</pose>
+      <link name="wall_link">
+        <collision name="collision">
+          <geometry>
+            <box>
+              <size>8.0 0.1 2.4</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="wall_visual">
+          <geometry>
+            <box>
+              <size>8.0 0.1 2.4</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.72 0.74 0.76 1</ambient>
+            <diffuse>0.72 0.74 0.76 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="wall_south">
+      <static>true</static>
+      <pose>0 -3.0 1.2 0 0 0</pose>
+      <link name="wall_link">
+        <collision name="collision">
+          <geometry>
+            <box>
+              <size>8.0 0.1 2.4</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="wall_visual">
+          <geometry>
+            <box>
+              <size>8.0 0.1 2.4</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.72 0.74 0.76 1</ambient>
+            <diffuse>0.72 0.74 0.76 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="wall_east_with_door_surface">
+      <static>true</static>
+      <pose>4.0 0 1.2 0 0 0</pose>
+      <link name="wall_link">
+        <collision name="collision">
+          <geometry>
+            <box>
+              <size>0.1 6.0 2.4</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="wall_visual">
+          <geometry>
+            <box>
+              <size>0.1 6.0 2.4</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.68 0.70 0.72 1</ambient>
+            <diffuse>0.68 0.70 0.72 1</diffuse>
+          </material>
+        </visual>
+        <visual name="semantic_label_door_surface_blue">
+          <pose>-0.055 -1.05 -0.25 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.012 0.95 1.75</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.03 0.18 0.78 1</ambient>
+            <diffuse>0.03 0.18 0.78 1</diffuse>
+            <specular>0.2 0.2 0.2 1</specular>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="wall_west">
+      <static>true</static>
+      <pose>-4.0 0 1.2 0 0 0</pose>
+      <link name="wall_link">
+        <collision name="collision">
+          <geometry>
+            <box>
+              <size>0.1 6.0 2.4</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="wall_visual">
+          <geometry>
+            <box>
+              <size>0.1 6.0 2.4</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.68 0.70 0.72 1</ambient>
+            <diffuse>0.68 0.70 0.72 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="semantic_table_yellow">
+      <static>true</static>
+      <pose>1.9 -0.95 0 0 0 0</pose>
+      <link name="table_link">
+        <collision name="top_collision">
+          <pose>0 0 0.74 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>1.05 0.70 0.08</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="semantic_label_table_top_yellow">
+          <pose>0 0 0.74 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>1.05 0.70 0.08</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.94 0.72 0.04 1</ambient>
+            <diffuse>0.94 0.72 0.04 1</diffuse>
+          </material>
+        </visual>
+        <collision name="left_leg_collision">
+          <pose>0.38 0.26 0.35 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.08 0.08 0.70</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="semantic_label_table_left_leg_yellow">
+          <pose>0.38 0.26 0.35 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.08 0.08 0.70</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.94 0.72 0.04 1</ambient>
+            <diffuse>0.94 0.72 0.04 1</diffuse>
+          </material>
+        </visual>
+        <collision name="right_leg_collision">
+          <pose>0.38 -0.26 0.35 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.08 0.08 0.70</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="semantic_label_table_right_leg_yellow">
+          <pose>0.38 -0.26 0.35 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.08 0.08 0.70</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.94 0.72 0.04 1</ambient>
+            <diffuse>0.94 0.72 0.04 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="semantic_chair_like_block_green">
+      <static>true</static>
+      <pose>2.3 0.55 0 0 0 0.35</pose>
+      <link name="chair_link">
+        <collision name="seat_collision">
+          <pose>0 0 0.32 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.48 0.48 0.12</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="semantic_label_chair_seat_green">
+          <pose>0 0 0.32 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.48 0.48 0.12</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.05 0.68 0.20 1</ambient>
+            <diffuse>0.05 0.68 0.20 1</diffuse>
+          </material>
+        </visual>
+        <collision name="back_collision">
+          <pose>-0.21 0 0.66 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.10 0.48 0.70</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="semantic_label_chair_back_green">
+          <pose>-0.21 0 0.66 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.10 0.48 0.70</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.05 0.68 0.20 1</ambient>
+            <diffuse>0.05 0.68 0.20 1</diffuse>
+          </material>
+        </visual>
+        <collision name="front_leg_collision">
+          <pose>0.17 0 0.16 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.08 0.42 0.32</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="semantic_label_chair_front_leg_green">
+          <pose>0.17 0 0.16 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.08 0.42 0.32</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.05 0.68 0.20 1</ambient>
+            <diffuse>0.05 0.68 0.20 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="semantic_cabinet_magenta">
+      <static>true</static>
+      <pose>2.95 1.75 0.70 0 0 0</pose>
+      <link name="cabinet_link">
+        <collision name="collision">
+          <geometry>
+            <box>
+              <size>0.70 0.50 1.40</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="semantic_label_cabinet_magenta">
+          <geometry>
+            <box>
+              <size>0.70 0.50 1.40</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.80 0.05 0.72 1</ambient>
+            <diffuse>0.80 0.05 0.72 1</diffuse>
+            <specular>0.25 0.25 0.25 1</specular>
+          </material>
+        </visual>
+      </link>
+    </model>
+  </world>
+</sdf>
+

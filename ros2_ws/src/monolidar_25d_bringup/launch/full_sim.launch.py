@@ -41,7 +41,10 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 "world",
                 default_value=default_world,
-                description="Gazebo world file to load.",
+                description=(
+                    "Gazebo world name or file to load. Supported names: "
+                    "empty_room, height_test, furniture_room, dynamic_room, stress_sync."
+                ),
             ),
             DeclareLaunchArgument(
                 "detector_mode",
