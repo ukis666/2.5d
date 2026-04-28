@@ -5,6 +5,7 @@ find_package(ament_cmake REQUIRED)
 
 install(
   PROGRAMS
+    scripts/color_surface_detector_node.py
     scripts/dummy_detector_node.py
     scripts/oracle_detector_node.py
   DESTINATION lib/${PROJECT_NAME}

@@ -12,6 +12,7 @@ def generate_launch_description():
     world = LaunchConfiguration("world")
     detector_mode = LaunchConfiguration("detector_mode")
     oracle_objects_config = LaunchConfiguration("oracle_objects_config")
+    color_detector_config = LaunchConfiguration("color_detector_config")
     rviz = LaunchConfiguration("rviz")
     pre_slam_static_map_tf = LaunchConfiguration("pre_slam_static_map_tf")
 
@@ -53,7 +54,9 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 "detector_mode",
                 default_value="dummy",
-                description="Detector mode for the semantic pipeline. Supported: dummy, oracle, none.",
+                description=(
+                    "Detector mode for the semantic pipeline. Supported: dummy, color, oracle, none."
+                ),
             ),
             DeclareLaunchArgument(
                 "oracle_objects_config",
@@ -61,6 +64,15 @@ def generate_launch_description():
                 description=(
                     "Optional controlled-world object JSON for detector_mode:=oracle. Empty "
                     "selects a built-in config by world name when available."
+                ),
+            ),
+            DeclareLaunchArgument(
+                "color_detector_config",
+                default_value=PathJoinSubstitution(
+                    [bringup_share, "config", "color_detector.yaml"]
+                ),
+                description=(
+                    "Simulation-only HSV/RGB threshold config for detector_mode:=color."
                 ),
             ),
             DeclareLaunchArgument(
@@ -132,6 +144,7 @@ def generate_launch_description():
                     "detector_mode": detector_mode,
                     "world": world,
                     "oracle_objects_config": oracle_objects_config,
+                    "color_detector_config": color_detector_config,
                 }.items(),
             ),
             IncludeLaunchDescription(

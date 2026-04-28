@@ -35,6 +35,8 @@ This repository is currently a working pre-SLAM simulation skeleton:
 - `/scan`, `/imu/data`, `/camera/image_raw`, and `/camera/camera_info` are bridged from Gazebo.
 - `full_sim.launch.py` publishes a temporary identity `map -> odom` static transform in pre-SLAM mode.
 - A dummy detector can publish synthetic smoke-test detections.
+- A simulation-only color detector can segment controlled-world colored surfaces from
+  `/camera/image_raw` and publish `/detections` without Gazebo ground truth.
 - An opt-in simulation-only oracle detector can project controlled-world object boxes to `/detections`
   for isolating camera/LiDAR fusion geometry from image detector errors.
 - A fixed-height LiDAR extrusion mapper exists only as a baseline/debug visualization layer.
@@ -76,6 +78,10 @@ diagnostics, and scan-matching diagnostics from `monolidar_25d_slam`.
 Detector modes must remain explicit:
 
 - `detector_mode:=dummy`: synthetic smoke-test detections only. Current default.
+- `detector_mode:=color`: simulation-only deterministic HSV/RGB color segmentation from
+  `/camera/image_raw` and `/camera/camera_info`. It publishes `/detections` plus
+  `/debug/color_detector_image`, does not consume Gazebo ground truth, and is not a final YOLO or
+  learned detector.
 - `detector_mode:=oracle`: opt-in simulation/debug detector that uses controlled-world object
   descriptors, TF, and CameraInfo to publish `/detections` only. It is for geometry/fusion
   validation and must not be used as a final image detector or final mapping claim.
@@ -85,6 +91,11 @@ Detector modes must remain explicit:
 Ground truth may be used only in `monolidar_25d_eval` or explicit oracle detector mode. The oracle
 publishes detections, not semantic observations or semantic objects; final SLAM, fusion, memory, and
 mapping nodes must not consume object ground truth directly.
+
+The color detector thresholds live in
+`ros2_ws/src/monolidar_25d_bringup/config/color_detector.yaml`. They are intended only for
+controlled simulation worlds with deliberately colored semantic surfaces and objects. The detector is
+useful for validating the image-driven camera/LiDAR fusion path without using oracle geometry.
 
 ## Controlled Test Worlds
 
@@ -151,6 +162,7 @@ world:=empty_room
 world:=height_test
 world:=/absolute/path/to/world.world
 detector_mode:=dummy
+detector_mode:=color
 detector_mode:=oracle
 detector_mode:=none
 rviz:=true
@@ -175,6 +187,15 @@ ros2 topic echo /detections --once
 The oracle also publishes visible configured boxes on `/debug/oracle_detection_markers`. The built-in
 controlled-world object config for `height_test` lives in
 `monolidar_25d_perception/config/oracle_objects_height_test.json`.
+
+Run controlled image-based color detections:
+
+```bash
+source /opt/ros/jazzy/setup.bash
+cd /home/uki/codex_ws/2_5d/ros2_ws
+source install/setup.bash
+ros2 launch monolidar_25d_bringup full_sim.launch.py world:=height_test detector_mode:=color use_sim_time:=true rviz:=true
+```
 
 Launch only Gazebo and the clock bridge:
 
@@ -234,6 +255,7 @@ Semantic pipeline topics:
 /semantic_objects        monolidar_25d_msgs/msg/SemanticObjectArray
 /semantic_markers        visualization_msgs/msg/MarkerArray
 /debug/oracle_detection_markers   visualization_msgs/msg/MarkerArray   oracle/debug only
+/debug/color_detector_image       sensor_msgs/msg/Image                 color-detector debug only
 ```
 
 Baseline/debug topics:

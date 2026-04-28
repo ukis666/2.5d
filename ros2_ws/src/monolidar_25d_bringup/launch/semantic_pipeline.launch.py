@@ -58,6 +58,33 @@ def maybe_start_oracle_detector(context, *args, **kwargs):
     ]
 
 
+def maybe_start_color_detector(context, *args, **kwargs):
+    if LaunchConfiguration("detector_mode").perform(context) != "color":
+        return []
+
+    use_sim_time = LaunchConfiguration("use_sim_time")
+    color_detector_config = LaunchConfiguration("color_detector_config")
+    return [
+        Node(
+            package="monolidar_25d_perception",
+            executable="color_surface_detector_node.py",
+            name="color_surface_detector_node",
+            parameters=[
+                {
+                    "use_sim_time": use_sim_time,
+                    "image_topic": "/camera/image_raw",
+                    "camera_info_topic": "/camera/camera_info",
+                    "detections_topic": "/detections",
+                    "debug_image_topic": "/debug/color_detector_image",
+                    "config_path": color_detector_config,
+                    "publish_debug_image": True,
+                }
+            ],
+            output="screen",
+        )
+    ]
+
+
 def generate_launch_description():
     use_sim_time = LaunchConfiguration("use_sim_time")
     detector_mode = LaunchConfiguration("detector_mode")
@@ -70,6 +97,9 @@ def generate_launch_description():
     semantic_memory_config = PathJoinSubstitution(
         [FindPackageShare("monolidar_25d_bringup"), "config", "semantic_memory.yaml"]
     )
+    color_detector_config = PathJoinSubstitution(
+        [FindPackageShare("monolidar_25d_bringup"), "config", "color_detector.yaml"]
+    )
 
     return LaunchDescription(
         [
@@ -81,7 +111,7 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 "detector_mode",
                 default_value="dummy",
-                description="Detector mode. Supported: dummy, oracle, none.",
+                description="Detector mode. Supported: dummy, color, oracle, none.",
             ),
             DeclareLaunchArgument(
                 "world",
@@ -94,6 +124,14 @@ def generate_launch_description():
                 description=(
                     "Optional controlled-world oracle object JSON. Empty selects a built-in "
                     "config by world name, or an empty config when unavailable."
+                ),
+            ),
+            DeclareLaunchArgument(
+                "color_detector_config",
+                default_value=color_detector_config,
+                description=(
+                    "Simulation-only HSV/RGB threshold config for detector_mode:=color. "
+                    "This detector consumes camera imagery only and does not use Gazebo ground truth."
                 ),
             ),
             Node(
@@ -111,6 +149,7 @@ def generate_launch_description():
                 output="screen",
             ),
             OpaqueFunction(function=maybe_start_oracle_detector),
+            OpaqueFunction(function=maybe_start_color_detector),
             Node(
                 package="monolidar_25d_fusion",
                 executable="semantic_fusion_node",
