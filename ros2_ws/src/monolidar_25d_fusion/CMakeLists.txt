@@ -9,6 +9,7 @@ find_package(sensor_msgs REQUIRED)
 find_package(tf2 REQUIRED)
 find_package(tf2_geometry_msgs REQUIRED)
 find_package(tf2_ros REQUIRED)
+find_package(visualization_msgs REQUIRED)
 
 add_executable(semantic_fusion_node src/semantic_fusion_node.cpp)
 target_compile_features(semantic_fusion_node PUBLIC cxx_std_17)
@@ -25,6 +26,7 @@ ament_target_dependencies(
   tf2
   tf2_geometry_msgs
   tf2_ros
+  visualization_msgs
 )
 
 install(

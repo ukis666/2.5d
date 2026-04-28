@@ -64,6 +64,9 @@ def generate_launch_description():
     sensor_config = PathJoinSubstitution(
         [FindPackageShare("monolidar_25d_description"), "config", "sensors.yaml"]
     )
+    semantic_fusion_config = PathJoinSubstitution(
+        [FindPackageShare("monolidar_25d_bringup"), "config", "semantic_fusion.yaml"]
+    )
 
     return LaunchDescription(
         [
@@ -111,6 +114,7 @@ def generate_launch_description():
                 name="semantic_fusion_node",
                 parameters=[
                     sensor_config,
+                    semantic_fusion_config,
                     {
                         "use_sim_time": use_sim_time,
                         "detections_topic": "/detections",
