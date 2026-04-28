@@ -1,0 +1,24 @@
+evaluation_node:
+  ros__parameters:
+    semantic_objects_topic: /semantic_objects
+    semantic_observations_topic: /semantic_observations
+    odom_topic: /odom
+    ground_truth_robot_topic: /sim/ground_truth/robot
+    ground_truth_objects_topic: /sim/ground_truth/objects
+    metrics_topic: /metrics
+
+    # Matching is class-aware and greedy by minimum planar distance.
+    tau_gt_match: 0.75
+
+    # Pose RMSE is accumulated only when estimated and GT pose stamps are close.
+    pose_pair_max_dt_s: 0.20
+
+    # Repeated observation stability is computed from recent observations that
+    # associate to the current semantic memory objects by class and radius.
+    stability_association_radius_m: 0.75
+    stability_window_s: 30.0
+    stability_min_observations: 3
+    max_observation_samples: 2000
+
+    publish_period_s: 1.0
+    warn_missing_gt_after_s: 5.0

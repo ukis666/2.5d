@@ -14,6 +14,7 @@
   <exec_depend>launch_ros</exec_depend>
   <exec_depend>geometry_msgs</exec_depend>
   <exec_depend>monolidar_25d_description</exec_depend>
+  <exec_depend>monolidar_25d_eval</exec_depend>
   <exec_depend>monolidar_25d_fusion</exec_depend>
   <exec_depend>monolidar_25d_memory</exec_depend>
   <exec_depend>monolidar_25d_perception</exec_depend>
