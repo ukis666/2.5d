@@ -1,9 +1,61 @@
+import os
+
+from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument
+from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution, PythonExpression
 from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
+
+
+ORACLE_CONFIG_BY_WORLD = {
+    "height_test": "oracle_objects_height_test.json",
+}
+
+
+def world_key(world_value):
+    basename = os.path.basename(world_value)
+    if basename.endswith(".world"):
+        basename = basename[:-6]
+    return basename
+
+
+def resolve_oracle_config(context):
+    explicit_config = LaunchConfiguration("oracle_objects_config").perform(context)
+    if explicit_config:
+        return explicit_config
+
+    world = LaunchConfiguration("world").perform(context)
+    config_name = ORACLE_CONFIG_BY_WORLD.get(world_key(world), "oracle_objects_empty.json")
+    perception_share = get_package_share_directory("monolidar_25d_perception")
+    return os.path.join(perception_share, "config", config_name)
+
+
+def maybe_start_oracle_detector(context, *args, **kwargs):
+    if LaunchConfiguration("detector_mode").perform(context) != "oracle":
+        return []
+
+    use_sim_time = LaunchConfiguration("use_sim_time")
+    return [
+        Node(
+            package="monolidar_25d_perception",
+            executable="oracle_detector_node.py",
+            name="oracle_detector_node",
+            parameters=[
+                {
+                    "use_sim_time": use_sim_time,
+                    "detections_topic": "/detections",
+                    "camera_info_topic": "/camera/camera_info",
+                    "object_config_path": resolve_oracle_config(context),
+                    "map_frame_id": "map",
+                    "camera_optical_frame_id": "camera_optical_frame",
+                    "debug_marker_topic": "/debug/oracle_detection_markers",
+                }
+            ],
+            output="screen",
+        )
+    ]
 
 
 def generate_launch_description():
@@ -23,7 +75,20 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 "detector_mode",
                 default_value="dummy",
-                description="Detector mode. Supported now: dummy.",
+                description="Detector mode. Supported: dummy, oracle, none.",
+            ),
+            DeclareLaunchArgument(
+                "world",
+                default_value="empty_room",
+                description="World name or file path, used to choose controlled oracle object config.",
+            ),
+            DeclareLaunchArgument(
+                "oracle_objects_config",
+                default_value="",
+                description=(
+                    "Optional controlled-world oracle object JSON. Empty selects a built-in "
+                    "config by world name, or an empty config when unavailable."
+                ),
             ),
             Node(
                 package="monolidar_25d_perception",
@@ -39,6 +104,7 @@ def generate_launch_description():
                 ],
                 output="screen",
             ),
+            OpaqueFunction(function=maybe_start_oracle_detector),
             Node(
                 package="monolidar_25d_fusion",
                 executable="semantic_fusion_node",

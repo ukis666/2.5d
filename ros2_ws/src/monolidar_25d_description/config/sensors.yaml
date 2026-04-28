@@ -47,12 +47,14 @@
     object_classes:
       - synthetic_box
       - person
+      - dynamic_person
       - chair
       - table
       - box
       - cabinet
       - sofa
       - door
+      - low_wall
     surface_classes:
       - wall
       - floor
@@ -61,11 +63,13 @@
     ground_contact_classes:
       - synthetic_box
       - person
+      - dynamic_person
       - chair
       - table
       - box
       - cabinet
       - sofa
+      - low_wall
 
     detection_confidence_min: 0.20
     bbox_area_min_px: 64

@@ -35,6 +35,8 @@ This repository is currently a working pre-SLAM simulation skeleton:
 - `/scan`, `/imu/data`, `/camera/image_raw`, and `/camera/camera_info` are bridged from Gazebo.
 - `full_sim.launch.py` publishes a temporary identity `map -> odom` static transform in pre-SLAM mode.
 - A dummy detector can publish synthetic smoke-test detections.
+- An opt-in simulation-only oracle detector can project controlled-world object boxes to `/detections`
+  for isolating camera/LiDAR fusion geometry from image detector errors.
 - A fixed-height LiDAR extrusion mapper exists only as a baseline/debug visualization layer.
 
 The fixed-height LiDAR extrusion is not the final method. Its outputs must stay clearly named as
@@ -72,11 +74,15 @@ diagnostics, and scan-matching diagnostics from `monolidar_25d_slam`.
 Detector modes must remain explicit:
 
 - `detector_mode:=dummy`: synthetic smoke-test detections only. Current default.
-- `detector_mode:=oracle`: future opt-in simulation/debug detector that may use Gazebo ground truth.
+- `detector_mode:=oracle`: opt-in simulation/debug detector that uses controlled-world object
+  descriptors, TF, and CameraInfo to publish `/detections` only. It is for geometry/fusion
+  validation and must not be used as a final image detector or final mapping claim.
+- `detector_mode:=none`: no detector node; fusion and memory remain idle until detections exist.
 - real/image detector: future camera-only detector. It must not consume Gazebo ground truth.
 
-Ground truth may be used only in `monolidar_25d_eval` or explicit oracle detector mode. It must not
-feed final SLAM, fusion, memory, or mapping nodes.
+Ground truth may be used only in `monolidar_25d_eval` or explicit oracle detector mode. The oracle
+publishes detections, not semantic observations or semantic objects; final SLAM, fusion, memory, and
+mapping nodes must not consume object ground truth directly.
 
 ## Controlled Test Worlds
 
@@ -143,9 +149,30 @@ world:=empty_room
 world:=height_test
 world:=/absolute/path/to/world.world
 detector_mode:=dummy
+detector_mode:=oracle
+detector_mode:=none
 rviz:=true
 pre_slam_static_map_tf:=true
 ```
+
+Run controlled height-test oracle detections:
+
+```bash
+source /opt/ros/jazzy/setup.bash
+cd /home/uki/codex_ws/2_5d/ros2_ws
+source install/setup.bash
+ros2 launch monolidar_25d_bringup full_sim.launch.py world:=height_test detector_mode:=oracle use_sim_time:=true rviz:=true
+```
+
+Verify oracle detections:
+
+```bash
+ros2 topic echo /detections --once
+```
+
+The oracle also publishes visible configured boxes on `/debug/oracle_detection_markers`. The built-in
+controlled-world object config for `height_test` lives in
+`monolidar_25d_perception/config/oracle_objects_height_test.json`.
 
 Launch only Gazebo and the clock bridge:
 
@@ -203,6 +230,7 @@ Semantic pipeline topics:
 /semantic_observations   monolidar_25d_msgs/msg/SemanticObservation
 /semantic_objects        monolidar_25d_msgs/msg/SemanticObjectArray
 /semantic_markers        visualization_msgs/msg/MarkerArray
+/debug/oracle_detection_markers   visualization_msgs/msg/MarkerArray   oracle/debug only
 ```
 
 Baseline/debug topics:

@@ -11,6 +11,7 @@ def generate_launch_description():
     use_sim_time = LaunchConfiguration("use_sim_time")
     world = LaunchConfiguration("world")
     detector_mode = LaunchConfiguration("detector_mode")
+    oracle_objects_config = LaunchConfiguration("oracle_objects_config")
     rviz = LaunchConfiguration("rviz")
     pre_slam_static_map_tf = LaunchConfiguration("pre_slam_static_map_tf")
 
@@ -49,7 +50,15 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 "detector_mode",
                 default_value="dummy",
-                description="Detector mode for the semantic pipeline. Supported now: dummy.",
+                description="Detector mode for the semantic pipeline. Supported: dummy, oracle, none.",
+            ),
+            DeclareLaunchArgument(
+                "oracle_objects_config",
+                default_value="",
+                description=(
+                    "Optional controlled-world object JSON for detector_mode:=oracle. Empty "
+                    "selects a built-in config by world name when available."
+                ),
             ),
             DeclareLaunchArgument(
                 "rviz",
@@ -118,6 +127,8 @@ def generate_launch_description():
                 launch_arguments={
                     "use_sim_time": use_sim_time,
                     "detector_mode": detector_mode,
+                    "world": world,
+                    "oracle_objects_config": oracle_objects_config,
                 }.items(),
             ),
             Node(
