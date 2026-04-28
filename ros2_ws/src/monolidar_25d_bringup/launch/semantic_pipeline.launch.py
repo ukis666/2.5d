@@ -67,6 +67,9 @@ def generate_launch_description():
     semantic_fusion_config = PathJoinSubstitution(
         [FindPackageShare("monolidar_25d_bringup"), "config", "semantic_fusion.yaml"]
     )
+    semantic_memory_config = PathJoinSubstitution(
+        [FindPackageShare("monolidar_25d_bringup"), "config", "semantic_memory.yaml"]
+    )
 
     return LaunchDescription(
         [
@@ -130,13 +133,13 @@ def generate_launch_description():
                 executable="semantic_memory_node",
                 name="semantic_memory_node",
                 parameters=[
+                    semantic_memory_config,
                     {
                         "use_sim_time": use_sim_time,
                         "semantic_observations_topic": "/semantic_observations",
                         "semantic_objects_topic": "/semantic_objects",
                         "semantic_markers_topic": "/semantic_markers",
                         "frame_id": "map",
-                        "marker_publish_rate_hz": 3.0,
                     }
                 ],
                 output="screen",
