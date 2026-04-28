@@ -18,9 +18,12 @@ semantic_fusion_node:
     sigma_alpha_score: 0.35
     tau_g: 0.05
 
+    sector_mode: "bbox"
     range_selection_mode: "quantile"
     object_range_quantile: 0.20
     other_range_quantile: 0.20
+    surface_range_quantile: 0.50
+    height_range_source: "camera_distance"
     tau_rho_cluster: 0.35
 
     range_sensor_stddev_m: 0.02

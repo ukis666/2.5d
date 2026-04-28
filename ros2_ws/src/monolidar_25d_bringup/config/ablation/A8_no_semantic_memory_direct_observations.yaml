@@ -1,0 +1,11 @@
+ablation_runner:
+  ros__parameters:
+    config_id: A8
+    config_name: A8_no_semantic_memory_direct_observations
+    description: "Direct semantic observations without spatial-hash memory."
+    enabled: false
+    skip_reason: "TODO: direct-observation evaluation path is not implemented; current evaluation compares SemanticObjectArray."
+    detector_mode: none
+    enable_memory: false
+    exclude_recorded_detections: false
+    world: height_test

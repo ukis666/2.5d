@@ -1,0 +1,19 @@
+ablation_runner:
+  ros__parameters:
+    config_id: A10
+    config_name: A10_oracle_detector
+    description: "Explicit simulation-only oracle detector; uses controlled-world descriptors for /detections only."
+    enabled: true
+    detector_mode: oracle
+    enable_memory: true
+    exclude_recorded_detections: true
+    world: height_test
+
+semantic_fusion_node:
+  ros__parameters:
+    sector_mode: "bbox"
+    range_selection_mode: "quantile"
+    object_range_quantile: 0.20
+    other_range_quantile: 0.20
+    surface_range_quantile: 0.50
+    height_range_source: "camera_distance"

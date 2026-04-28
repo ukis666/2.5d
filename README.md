@@ -277,6 +277,38 @@ ros2 launch monolidar_25d_bringup semantic_pipeline.launch.py use_sim_time:=true
 Use `detector_mode:=none` when consuming recorded `/detections`. For detector ablations, replay the
 same bag and launch the detector mode under test with `use_sim_time:=true`.
 
+## Running ablation experiments
+
+Run all defined semantic 2.5D ablation configs over the same bag without RViz:
+
+```bash
+source /opt/ros/jazzy/setup.bash
+cd /home/uki/codex_ws/2_5d
+python3 scripts/ablation_runner.py --bag bags/height_test_oracle_01 --configs monolidar_25d_bringup/config/ablation
+```
+
+Relative bag paths resolve under `ros2_ws/` when needed, so the command above uses
+`ros2_ws/bags/height_test_oracle_01` if `bags/height_test_oracle_01` is not present at the
+repository root. Results are written to:
+
+```text
+results/ablation/<bag_name>/<config_name>/metrics.csv
+results/ablation/<bag_name>/<config_name>/logs/
+results/ablation/<bag_name>/summary.csv
+```
+
+Each config starts `ros2 bag play --clock`, the semantic pipeline with the config parameters, and
+the evaluation node with a config-specific metrics CSV. Recorded semantic outputs are excluded from
+playback so metrics come from the current run. Detector configs that start `oracle` or `color`
+detectors also exclude recorded `/detections`; other configs consume recorded `/detections`.
+
+Current ablation files are in
+`ros2_ws/src/monolidar_25d_bringup/config/ablation`. Configs that depend on not-yet-implemented
+infrastructure are explicit skips in `summary.csv`; they write a skipped `metrics.csv` and do not
+fake result rows. At present, yaw-only de-skew (`A5`) waits for the IMU de-skew/SLAM slice, and
+direct-observation evaluation without semantic memory (`A8`) waits for a direct observation metrics
+path.
+
 Run controlled image-based color detections:
 
 ```bash

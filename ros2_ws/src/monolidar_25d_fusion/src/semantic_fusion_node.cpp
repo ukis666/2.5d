@@ -104,10 +104,11 @@ public:
     RCLCPP_INFO(
       get_logger(),
       "Fusion params: theta_C=%.4f theta_L=%.4f s_u=%.1f beta_C=%.4f beta_B=%.4f "
-      "h_C=%.3f camera_center_base_xy=[%.3f %.3f] H_room=%.2f range_mode=%s",
+      "h_C=%.3f camera_center_base_xy=[%.3f %.3f] H_room=%.2f sector_mode=%s "
+      "range_mode=%s height_range_source=%s",
       theta_c_rad_, theta_l_rad_, camera_horizontal_sign_, beta_c_rad_, beta_b_rad_,
       camera_height_m_, camera_center_base_xy_[0], camera_center_base_xy_[1], room_height_m_,
-      range_selection_mode_.c_str());
+      sector_mode_.c_str(), range_selection_mode_.c_str(), height_range_source_.c_str());
   }
 
 private:
@@ -231,12 +232,32 @@ private:
 
     object_range_quantile_ = declare_parameter<double>("object_range_quantile", 0.20);
     other_range_quantile_ = declare_parameter<double>("other_range_quantile", 0.20);
+    surface_range_quantile_ = declare_parameter<double>("surface_range_quantile", 0.50);
+    sector_mode_ = lowerCopy(declare_parameter<std::string>("sector_mode", "bbox"));
+    if (sector_mode_ != "bbox" && sector_mode_ != "center_beam") {
+      RCLCPP_WARN(
+        get_logger(), "Unsupported sector_mode='%s'; using bbox", sector_mode_.c_str());
+      sector_mode_ = "bbox";
+    }
     range_selection_mode_ = declare_parameter<std::string>("range_selection_mode", "quantile");
     if (range_selection_mode_ != "quantile" && range_selection_mode_ != "cluster") {
       RCLCPP_WARN(
         get_logger(), "Unsupported range_selection_mode='%s'; using quantile",
         range_selection_mode_.c_str());
       range_selection_mode_ = "quantile";
+    }
+    height_range_source_ =
+      lowerCopy(declare_parameter<std::string>("height_range_source", "camera_distance"));
+    if (height_range_source_ == "d_c") {
+      height_range_source_ = "camera_distance";
+    } else if (height_range_source_ == "rho_hat") {
+      height_range_source_ = "selected_range";
+    }
+    if (height_range_source_ != "camera_distance" && height_range_source_ != "selected_range") {
+      RCLCPP_WARN(
+        get_logger(), "Unsupported height_range_source='%s'; using camera_distance",
+        height_range_source_.c_str());
+      height_range_source_ = "camera_distance";
     }
     cluster_range_jump_threshold_m_ =
       declare_parameter<double>("cluster_range_jump_threshold_m", 0.35);
@@ -441,10 +462,12 @@ private:
     const double d_c = std::hypot(
       base_point.point.x - camera_center_base_xy_[0],
       base_point.point.y - camera_center_base_xy_[1]);
+    const double height_distance =
+      heightRangeDistance(range_stats.selected_range, d_c);
 
     double z_min = 0.0;
     double z_max = 0.0;
-    computeHeightBand(window, d_c, is_surface, is_ground_contact, z_min, z_max);
+    computeHeightBand(window, height_distance, is_surface, is_ground_contact, z_min, z_max);
 
     auto map_point = geometry_msgs::msg::PointStamped();
     if (!transformBaseToMap(base_point, detection_stamp, map_point)) {
@@ -600,6 +623,10 @@ private:
 
   Sector detectionToSector(const DetectionWindow & window) const
   {
+    if (sector_mode_ == "center_beam") {
+      return detectionToCenterBeam(window);
+    }
+
     const double alpha_base_left =
       theta_c_rad_ + camera_horizontal_sign_ * horizontal_lut_[static_cast<std::size_t>(window.u_left)];
     const double alpha_base_right =
@@ -614,6 +641,28 @@ private:
     sector.indices = fusion::sectorIndicesForInterval(
       alpha_l_left, alpha_l_right, latest_scan_->angle_min, latest_scan_->angle_increment,
       latest_scan_->ranges.size());
+    return sector;
+  }
+
+  Sector detectionToCenterBeam(const DetectionWindow & window) const
+  {
+    const int u_center = fusion::clampInt(
+      (window.u_left + window.u_right) / 2, 0, image_width_ - 1);
+    const double alpha_base_center =
+      theta_c_rad_ + camera_horizontal_sign_ *
+      horizontal_lut_[static_cast<std::size_t>(u_center)];
+    const double alpha_l_center = fusion::wrapAngle(alpha_base_center - theta_l_rad_);
+
+    auto sector = Sector();
+    sector.alpha_left_l = alpha_l_center;
+    sector.alpha_right_l = alpha_l_center;
+    sector.angular_width = 0.0;
+    if (latest_scan_ && !latest_scan_->ranges.empty()) {
+      sector.indices.push_back(
+        fusion::angleToBeamIndex(
+          alpha_l_center, latest_scan_->angle_min, latest_scan_->angle_increment,
+          latest_scan_->ranges.size()));
+    }
     return sector;
   }
 
@@ -667,7 +716,9 @@ private:
     const auto valid_ranges = sampleRanges(stats.valid_samples);
     const auto selected_ranges = sampleRanges(stats.selected_samples);
     const auto selected_angles = sampleAngles(stats.selected_samples);
-    const double q = is_surface ? 0.50 : (is_object ? object_range_quantile_ : other_range_quantile_);
+    const double q =
+      is_surface ? surface_range_quantile_ :
+      (is_object ? object_range_quantile_ : other_range_quantile_);
     stats.selected_range = fusion::quantile(selected_ranges, q);
     stats.median_range = fusion::median(valid_ranges);
     stats.mad_range = fusion::mad(valid_ranges);
@@ -823,6 +874,14 @@ private:
     if (z_min > z_max) {
       std::swap(z_min, z_max);
     }
+  }
+
+  double heightRangeDistance(double selected_range, double camera_distance) const
+  {
+    if (height_range_source_ == "selected_range") {
+      return selected_range;
+    }
+    return camera_distance;
   }
 
   double effectiveVerticalAngle(int v) const
@@ -1174,7 +1233,10 @@ private:
   double max_abs_time_offset_s_{0.50};
   double object_range_quantile_{0.20};
   double other_range_quantile_{0.20};
+  double surface_range_quantile_{0.50};
+  std::string sector_mode_{"bbox"};
   std::string range_selection_mode_{"quantile"};
+  std::string height_range_source_{"camera_distance"};
   double cluster_range_jump_threshold_m_{0.35};
   double sigma_rho_score_m_{0.50};
   double range_sensor_stddev_m_{0.02};

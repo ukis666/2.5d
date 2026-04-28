@@ -88,13 +88,16 @@ def maybe_start_color_detector(context, *args, **kwargs):
 def generate_launch_description():
     use_sim_time = LaunchConfiguration("use_sim_time")
     detector_mode = LaunchConfiguration("detector_mode")
+    semantic_fusion_config = LaunchConfiguration("semantic_fusion_config")
+    semantic_memory_config = LaunchConfiguration("semantic_memory_config")
+    enable_memory = LaunchConfiguration("enable_memory")
     sensor_config = PathJoinSubstitution(
         [FindPackageShare("monolidar_25d_description"), "config", "sensors.yaml"]
     )
-    semantic_fusion_config = PathJoinSubstitution(
+    default_semantic_fusion_config = PathJoinSubstitution(
         [FindPackageShare("monolidar_25d_bringup"), "config", "semantic_fusion.yaml"]
     )
-    semantic_memory_config = PathJoinSubstitution(
+    default_semantic_memory_config = PathJoinSubstitution(
         [FindPackageShare("monolidar_25d_bringup"), "config", "semantic_memory.yaml"]
     )
     color_detector_config = PathJoinSubstitution(
@@ -112,6 +115,21 @@ def generate_launch_description():
                 "detector_mode",
                 default_value="dummy",
                 description="Detector mode. Supported: dummy, color, oracle, none.",
+            ),
+            DeclareLaunchArgument(
+                "semantic_fusion_config",
+                default_value=default_semantic_fusion_config,
+                description="Parameter file for semantic_fusion_node.",
+            ),
+            DeclareLaunchArgument(
+                "semantic_memory_config",
+                default_value=default_semantic_memory_config,
+                description="Parameter file for semantic_memory_node.",
+            ),
+            DeclareLaunchArgument(
+                "enable_memory",
+                default_value="true",
+                description="Start the spatial-hash semantic memory node.",
             ),
             DeclareLaunchArgument(
                 "world",
@@ -171,6 +189,7 @@ def generate_launch_description():
                 package="monolidar_25d_memory",
                 executable="semantic_memory_node",
                 name="semantic_memory_node",
+                condition=IfCondition(enable_memory),
                 parameters=[
                     semantic_memory_config,
                     {
