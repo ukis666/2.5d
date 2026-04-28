@@ -188,6 +188,95 @@ The oracle also publishes visible configured boxes on `/debug/oracle_detection_m
 controlled-world object config for `height_test` lives in
 `monolidar_25d_perception/config/oracle_objects_height_test.json`.
 
+## Dataset recording and offline replay
+
+Record reproducible experiment bags with the fixed topic contract in
+`bag_record.launch.py`. Start the simulation in one terminal:
+
+```bash
+source /opt/ros/jazzy/setup.bash
+cd /home/uki/codex_ws/2_5d/ros2_ws
+source install/setup.bash
+ros2 launch monolidar_25d_bringup full_sim.launch.py world:=height_test detector_mode:=oracle use_sim_time:=true rviz:=false
+```
+
+Then start recording in a second terminal:
+
+```bash
+source /opt/ros/jazzy/setup.bash
+cd /home/uki/codex_ws/2_5d/ros2_ws
+source install/setup.bash
+ros2 launch monolidar_25d_bringup bag_record.launch.py output:=bags/height_test_oracle_01
+```
+
+The helper script prints the same recording command and launches the height-test simulation:
+
+```bash
+/home/uki/codex_ws/2_5d/scripts/run_record_height_test.sh
+```
+
+The recorder subscribes to these reproducibility topics:
+
+```text
+/clock
+/tf
+/tf_static
+/scan
+/imu/data
+/camera/image_raw
+/camera/camera_info
+/detections
+/semantic_observations
+/semantic_objects
+/semantic_markers
+/map_25d_baseline_points
+/map_25d_baseline_markers
+/semantic_25d_points
+/semantic_25d_markers
+/map
+/odom
+/diagnostics
+/sim/ground_truth/robot
+/sim/ground_truth/objects
+```
+
+The `/sim/ground_truth/*` topics are recorded only when an evaluation or oracle/debug publisher
+exists. They must remain evaluation/oracle-only inputs and must not feed SLAM, fusion, memory, or
+renderer nodes.
+
+Inspect a completed bag:
+
+```bash
+ros2 bag info bags/height_test_oracle_01
+```
+
+Replay the bag with simulated time in one terminal:
+
+```bash
+ros2 bag play <bag> --clock
+```
+
+For the height-test example:
+
+```bash
+source /opt/ros/jazzy/setup.bash
+cd /home/uki/codex_ws/2_5d/ros2_ws
+source install/setup.bash
+ros2 bag play bags/height_test_oracle_01 --clock
+```
+
+Then launch the semantic pipeline against the replayed topics in another terminal:
+
+```bash
+source /opt/ros/jazzy/setup.bash
+cd /home/uki/codex_ws/2_5d/ros2_ws
+source install/setup.bash
+ros2 launch monolidar_25d_bringup semantic_pipeline.launch.py use_sim_time:=true detector_mode:=none
+```
+
+Use `detector_mode:=none` when consuming recorded `/detections`. For detector ablations, replay the
+same bag and launch the detector mode under test with `use_sim_time:=true`.
+
 Run controlled image-based color detections:
 
 ```bash
