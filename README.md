@@ -38,6 +38,8 @@ This repository is currently a working pre-SLAM simulation skeleton:
 - An opt-in simulation-only oracle detector can project controlled-world object boxes to `/detections`
   for isolating camera/LiDAR fusion geometry from image detector errors.
 - A fixed-height LiDAR extrusion mapper exists only as a baseline/debug visualization layer.
+- A semantic height-aware renderer consumes `/semantic_objects` and publishes camera-conditioned
+  variable-height 2.5D markers and points on `/semantic_25d_markers` and `/semantic_25d_points`.
 
 The fixed-height LiDAR extrusion is not the final method. Its outputs must stay clearly named as
 baseline/debug topics and must not be used as research evidence for semantic 2.5D mapping.
@@ -192,7 +194,8 @@ source install/setup.bash
 ros2 launch monolidar_25d_bringup spawn_robot.launch.py use_sim_time:=true
 ```
 
-Launch the optional fixed-height LiDAR baseline/debug mapper while simulation is running:
+Launch the optional geometry visualization layer while simulation is running. This starts the
+LiDAR-only fixed-height baseline mapper and the semantic height-aware renderer by default:
 
 ```bash
 source /opt/ros/jazzy/setup.bash
@@ -240,7 +243,7 @@ Baseline/debug topics:
 /map_25d_baseline_markers   visualization_msgs/msg/MarkerArray
 ```
 
-Final semantic 2.5D topics reserved for the camera-conditioned map:
+Camera-conditioned semantic 2.5D renderer topics:
 
 ```text
 /semantic_25d_points     sensor_msgs/msg/PointCloud2
@@ -279,6 +282,10 @@ Expected pre-SLAM topics include:
 /detections
 /imu/data
 /scan
+/map_25d_baseline_markers
+/map_25d_baseline_points
+/semantic_25d_markers
+/semantic_25d_points
 /semantic_markers
 /semantic_objects
 /semantic_observations

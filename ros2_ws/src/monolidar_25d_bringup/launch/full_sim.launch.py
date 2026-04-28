@@ -2,7 +2,7 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, LogInfo, TimerAction
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
+from launch.substitutions import LaunchConfiguration, PathJoinSubstitution, PythonExpression
 from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
 
@@ -27,6 +27,9 @@ def generate_launch_description():
     )
     semantic_pipeline_launch = PathJoinSubstitution(
         [bringup_share, "launch", "semantic_pipeline.launch.py"]
+    )
+    geometry_25d_launch = PathJoinSubstitution(
+        [bringup_share, "launch", "geometry_25d.launch.py"]
     )
     rviz_config = PathJoinSubstitution(
         [bringup_share, "rviz", "semantic_25d.rviz"]
@@ -129,6 +132,16 @@ def generate_launch_description():
                     "detector_mode": detector_mode,
                     "world": world,
                     "oracle_objects_config": oracle_objects_config,
+                }.items(),
+            ),
+            IncludeLaunchDescription(
+                PythonLaunchDescriptionSource(geometry_25d_launch),
+                launch_arguments={
+                    "use_sim_time": use_sim_time,
+                    "start_baseline_mapper": "true",
+                    "start_semantic_renderer": PythonExpression(
+                        ["'", detector_mode, "' != 'none'"]
+                    ),
                 }.items(),
             ),
             Node(
