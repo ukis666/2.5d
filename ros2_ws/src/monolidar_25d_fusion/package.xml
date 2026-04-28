@@ -3,11 +3,19 @@
 <package format="3">
   <name>monolidar_25d_fusion</name>
   <version>0.0.0</version>
-  <description>Semantic fusion package placeholder for camera detection to LiDAR-sector observations.</description>
+  <description>Semantic fusion package for camera detection to LiDAR-sector semantic observations.</description>
   <maintainer email="uki@example.com">uki</maintainer>
   <license>TODO: License declaration</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>geometry_msgs</depend>
+  <depend>monolidar_25d_msgs</depend>
+  <depend>rclcpp</depend>
+  <depend>sensor_msgs</depend>
+  <depend>tf2</depend>
+  <depend>tf2_geometry_msgs</depend>
+  <depend>tf2_ros</depend>
 
   <export>
     <build_type>ament_cmake</build_type>

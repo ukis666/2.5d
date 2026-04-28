@@ -1,0 +1,86 @@
+/**:
+  ros__parameters:
+    use_sim_time: true
+
+    base_footprint_frame_id: base_footprint
+    base_frame_id: base_link
+    laser_frame_id: laser_frame
+    imu_frame_id: imu_link
+    camera_frame_id: camera_link
+    camera_optical_frame_id: camera_optical_frame
+
+    scan_topic: /scan
+    imu_topic: /imu/data
+    camera_image_topic: /camera/image_raw
+    camera_info_topic: /camera/camera_info
+
+    lidar_update_rate_hz: 10.0
+    lidar_samples: 360
+    lidar_angle_min_rad: -3.141592653589793
+    lidar_angle_max_rad: 3.141592653589793
+    lidar_range_min_m: 0.15
+    lidar_range_max_m: 12.0
+
+    imu_update_rate_hz: 100.0
+
+    camera_update_rate_hz: 30.0
+    camera_width_px: 640
+    camera_height_px: 480
+    camera_horizontal_fov_rad: 1.0471975512
+    camera_fx_px: 554.256
+    camera_fy_px: 554.256
+    camera_cx_px: 319.5
+    camera_cy_px: 239.5
+    camera_horizontal_sign: -1.0
+
+    map_frame_id: map
+    semantic_output_frame_id: map
+    lidar_yaw_in_base_rad: 0.0
+    camera_yaw_in_base_rad: 0.0
+    camera_pitch_in_base_rad: 0.0
+    base_pitch_rad: 0.0
+    lidar_xyz_in_base: [0.08, 0.0, 0.085]
+    camera_xyz_in_base: [0.17, 0.0, 0.07]
+    camera_height_m: 0.17
+    room_height_m: 2.4
+
+    object_classes:
+      - synthetic_box
+      - person
+      - chair
+      - table
+      - box
+      - cabinet
+      - sofa
+      - door
+    surface_classes:
+      - wall
+      - floor
+      - ceiling
+      - surface
+    ground_contact_classes:
+      - synthetic_box
+      - person
+      - chair
+      - table
+      - box
+      - cabinet
+      - sofa
+
+    detection_confidence_min: 0.20
+    bbox_area_min_px: 64
+    max_bbox_angular_width_rad: 1.20
+    min_valid_beam_ratio: 0.10
+    object_range_quantile: 0.20
+    other_range_quantile: 0.20
+    range_stability_sigma_m: 0.50
+    range_sensor_stddev_m: 0.02
+    range_quantile_stddev_m: 0.03
+    beam_angle_stddev_rad: 0.00436
+    yaw_extrinsic_stddev_rad: 0.01
+    angular_width_sigma_rad: 0.35
+    time_offset_sigma_s: 0.20
+    map_sigma_m: 2.0
+    min_final_confidence: 0.05
+    tf_timeout_s: 0.05
+    allow_tf_fallback: true
