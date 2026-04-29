@@ -7,6 +7,7 @@ bags/
 build/
 # C/C++
 *.ckpt
+.codex/
 .codex/logs/
 .codex/RESUME_FROM
 .codex/RESUME_FROM_FINAL
@@ -25,6 +26,7 @@ install/
 install_into_repo.sh
 # Local automation helper files
 # Local Codex automation/logs
+# Local Codex automation/state/logs
 *.log
 log/
 # Logs
@@ -56,6 +58,12 @@ rosbag2_*/
 runs/
 # RViz generated
 *.safetensors
+scripts/autoresume_codex*.sh
+scripts/codex_final_audit_*.sh
+scripts/codex_project_status.sh
+scripts/resume_codex*.sh
+scripts/run_codex_*.sh
+scripts/stop_codex*.sh
 *.so
 *.tflite
 *.tmp

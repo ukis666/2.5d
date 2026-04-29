@@ -78,7 +78,7 @@ public:
 
     RCLCPP_INFO(
       get_logger(),
-      "Fixed-height baseline 2.5D scan mapper started. scan=%s cloud=%s markers=%s map_frame=%s room_height=%.2f z_step=%.2f",
+      "2.5D scan mapper started. scan=%s cloud=%s markers=%s map_frame=%s room_height=%.2f z_step=%.2f",
       scan_topic_.c_str(),
       pointcloud_topic_.c_str(),
       marker_topic_.c_str(),
@@ -123,7 +123,7 @@ private:
     visualization_msgs::msg::Marker columns;
     columns.header.stamp = scan->header.stamp;
     columns.header.frame_id = map_frame_;
-    columns.ns = "map_25d_baseline_columns";
+    columns.ns = "scan_25d_columns";
     columns.id = 0;
     columns.type = visualization_msgs::msg::Marker::LINE_LIST;
     columns.action = visualization_msgs::msg::Marker::ADD;
@@ -187,7 +187,7 @@ private:
       get_logger(),
       *get_clock(),
       3000,
-      "Fixed-height baseline mapper accumulated %zu points, latest marker columns=%zu",
+      "2.5D mapper accumulated %zu points, latest marker columns=%zu",
       points_.size(),
       added_columns);
   }
