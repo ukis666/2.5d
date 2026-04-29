@@ -1,0 +1,68 @@
+# Conservative Raspberry Pi 5 preparation preset.
+# This is a laptop-simulation profiling preset and has no Pi-specific package dependency.
+lidar_imu_slam_node:
+  ros__parameters:
+    occupancy_update_stride: 4
+    keyframe_translation_m: 0.35
+    keyframe_yaw_rad: 0.25
+    scan_match_stride: 6
+    scan_match_max_iterations: 3
+    max_occupancy_update_range_m: 6.0
+    distance_truncation_m: 1.2
+
+dummy_detector_node:
+  ros__parameters:
+    publish_rate_hz: 3.0
+
+color_surface_detector_node:
+  ros__parameters:
+    publish_debug_image: false
+    morph_kernel_size: 3
+    max_detections_per_class: 6
+
+yolo_detector_node:
+  ros__parameters:
+    input_width: 320
+    input_height: 320
+    max_detections: 25
+    confidence_threshold: 0.30
+    publish_debug_image: false
+    publish_stats: true
+    device: cpu
+
+detector_aggregator_node:
+  ros__parameters:
+    publish_debug_stats: true
+    aggregation_delay_sec: 0.04
+    max_buffer_age_sec: 0.30
+
+semantic_fusion_node:
+  ros__parameters:
+    debug_publish: false
+    publish_rejection_diagnostics: false
+    tau_sync: 0.50
+    max_detection_age_s: 0.50
+    debug_marker_lifetime_s: 0.15
+
+semantic_memory_node:
+  ros__parameters:
+    marker_rate: 2.0
+    marker_publish_rate_hz: 2.0
+    debug_publish: true
+
+semantic_25d_renderer_node:
+  ros__parameters:
+    z_step_m: 0.18
+    surface_step_m: 0.18
+    max_points: 60000
+    publish_pointcloud: false
+    publish_markers: true
+
+scan_25d_mapper_node:
+  ros__parameters:
+    z_step_m: 0.30
+    beam_stride: 6
+    marker_beam_stride: 16
+    max_points: 90000
+    publish_pointcloud: false
+    publish_markers: true

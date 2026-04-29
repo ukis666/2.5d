@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <exception>
@@ -590,6 +591,11 @@ private:
     const monolidar_25d_msgs::msg::Detection2D & detection,
     const std_msgs::msg::Header & array_header)
   {
+    const auto process_start = std::chrono::steady_clock::now();
+    const auto elapsed_ms = [process_start]() {
+      return std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - process_start).count();
+    };
     const auto class_key = classKey(detection);
     const double confidence_prior = classConfidencePrior(class_key);
     const double effective_detector_confidence = fusion::clampDouble(
@@ -604,7 +610,7 @@ private:
                       double valid_ratio = std::numeric_limits<double>::quiet_NaN()) {
       rejectDetection(
         detection, detection_stamp, raw_time_offset_s, time_offset_s, q_t, final_confidence,
-        code, detail, sector_size, valid_ratio);
+        code, detail, sector_size, valid_ratio, elapsed_ms());
     };
 
     if (max_detection_age_s_ >= 0.0 && -raw_time_offset_s > max_detection_age_s_) {
@@ -740,7 +746,7 @@ private:
     publishSyncDebug(
       detection, detection_stamp, raw_time_offset_s, time_offset_s, confidence_scores.q_t,
       confidence_scores.g_final, "accepted", "", "", sector.indices.size(),
-      range_stats.valid_ratio);
+      range_stats.valid_ratio, elapsed_ms());
     logAccepted(
       class_key, sector, range_stats, d_c, z_min, z_max, time_offset_s, confidence_scores,
       observation.header.frame_id);
@@ -1351,7 +1357,8 @@ private:
     const std::string & rejection_reason = "",
     const std::string & rejection_detail = "",
     std::size_t sector_size = 0U,
-    double valid_ratio = std::numeric_limits<double>::quiet_NaN())
+    double valid_ratio = std::numeric_limits<double>::quiet_NaN(),
+    double fusion_processing_latency_ms = std::numeric_limits<double>::quiet_NaN())
   {
     auto diagnostics = diagnostic_msgs::msg::DiagnosticArray();
     diagnostics.header.stamp = stampIsZero(detection_stamp) ?
@@ -1378,6 +1385,7 @@ private:
     status.values.push_back(keyValue("height_range_source", height_range_source_));
     status.values.push_back(keyValue("sector_size", sector_size));
     status.values.push_back(keyValue("valid_ratio", valid_ratio));
+    status.values.push_back(keyValue("fusion_processing_latency_ms", fusion_processing_latency_ms));
     if (!rejection_reason.empty()) {
       status.values.push_back(keyValue("rejection_reason", rejection_reason));
       status.values.push_back(keyValue("rejection_detail", rejection_detail));
@@ -1398,16 +1406,19 @@ private:
     const std::string & reason,
     const std::string & detail,
     std::size_t sector_size,
-    double valid_ratio)
+    double valid_ratio,
+    double fusion_processing_latency_ms)
   {
     ++rejected_count_;
     publishSyncDebug(
       detection, detection_stamp, raw_time_offset_s, effective_time_offset_s, q_t,
-      final_confidence, "rejected_" + reason, reason, detail, sector_size, valid_ratio);
+      final_confidence, "rejected_" + reason, reason, detail, sector_size, valid_ratio,
+      fusion_processing_latency_ms);
     if (publish_rejection_diagnostics_) {
       publishRejectionDiagnostics(
         detection, detection_stamp, raw_time_offset_s, effective_time_offset_s, q_t,
-        final_confidence, reason, detail, sector_size, valid_ratio);
+        final_confidence, reason, detail, sector_size, valid_ratio,
+        fusion_processing_latency_ms);
     }
     RCLCPP_WARN_THROTTLE(
       get_logger(), *get_clock(), 3000,
@@ -1426,7 +1437,8 @@ private:
     const std::string & reason,
     const std::string & detail,
     std::size_t sector_size,
-    double valid_ratio)
+    double valid_ratio,
+    double fusion_processing_latency_ms)
   {
     auto diagnostics = diagnostic_msgs::msg::DiagnosticArray();
     diagnostics.header.stamp = stampIsZero(detection_stamp) ?
@@ -1452,6 +1464,7 @@ private:
     status.values.push_back(keyValue("final_confidence", final_confidence));
     status.values.push_back(keyValue("sector_size", sector_size));
     status.values.push_back(keyValue("valid_ratio", valid_ratio));
+    status.values.push_back(keyValue("fusion_processing_latency_ms", fusion_processing_latency_ms));
     status.values.push_back(keyValue("range_selection_mode", range_selection_mode_));
     status.values.push_back(keyValue("height_range_source", height_range_source_));
     status.values.push_back(keyValue("accepted_count", accepted_count_));
