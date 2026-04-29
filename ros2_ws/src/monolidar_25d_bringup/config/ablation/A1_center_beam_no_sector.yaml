@@ -12,7 +12,7 @@ ablation_runner:
 semantic_fusion_node:
   ros__parameters:
     sector_mode: "center_beam"
-    range_selection_mode: "quantile"
+    range_selection_mode: "center_beam"
     object_range_quantile: 0.20
     other_range_quantile: 0.20
     surface_range_quantile: 0.50

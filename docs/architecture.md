@@ -79,6 +79,7 @@ Debug and diagnostics:
 /debug/selected_lidar_sector
 /debug/semantic_fusion_markers
 /debug/semantic_fusion_sync
+/debug/semantic_fusion_rejections
 /debug/semantic_association
 /debug/semantic_memory_stats
 /debug/color_detector_image
@@ -126,7 +127,14 @@ bbox-sector computation must use `camera_optical_frame`, not `camera_link`.
 3. `semantic_fusion_node` synchronizes detections with the latest scan and
    camera intrinsics, converts bbox or mask pixels to horizontal and vertical
    angles, selects a LiDAR sector, chooses robust range, and emits a
-   `SemanticObservation`.
+   `SemanticObservation`. For non-oracle detectors it applies explicit
+   class-aware score, area, aspect-ratio, sector-width, timing, valid-beam,
+   confidence, height, and TF gates. Rejections are published as diagnostics on
+   `/debug/semantic_fusion_rejections` and mirrored in
+   `/debug/semantic_fusion_sync` with enum-style reasons such as
+   `invalid_bbox`, `low_score`, `small_area`, `stale_detection`,
+   `empty_sector`, `low_valid_ratio`, `low_confidence`, `invalid_height`, and
+   `tf_failure`.
 4. `semantic_memory_node` associates observations by class and spatial hash,
    updates weighted object state, applies decay, and publishes semantic objects.
 5. `semantic_25d_renderer_node` renders semantic object footprints and height
@@ -165,3 +173,12 @@ normalization and NMS. This remains image-only at runtime when both input
 detectors are image-only. The oracle detector is limited to geometry/fusion
 validation, and the color detector is limited to controlled simulation
 validation.
+
+Real YOLO detections are assumed to be noisy: bbox jitter, false positives,
+false negatives, wrong classes, and delayed timestamps are expected. Fusion
+therefore exposes class-specific `tau_det_by_class`, `tau_area_min_by_class`,
+`max_bbox_aspect_ratio_by_class`, `max_sector_width_rad`,
+`max_detection_age_s`, optional temporal bbox smoothing, and optional
+class-confidence priors. Range selection is parameterized as `center_beam`,
+`min`, `quantile`, or `cluster`, and height ablations can use either the
+camera-object distance `d_C` or selected LiDAR range `rho_hat`.

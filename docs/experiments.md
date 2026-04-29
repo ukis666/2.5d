@@ -115,6 +115,32 @@ Report detector provenance explicitly:
 - `mixed-trained`: disclose all synthetic and real sources. Do not present it
   as real-world evidence without held-out real evaluation.
 
+Runtime behavior with learned detections must be reported separately from
+synthetic-trained detector development. YOLO detections are expected to include
+bbox jitter, occasional false positives/negatives, wrong classes, and delayed
+timestamps. The fusion node should be configured with explicit class-aware
+score and area gates, max aspect-ratio gates, `max_detection_age_s`,
+`max_sector_width_rad`, and rejection diagnostics before using YOLO outputs in
+semantic-memory experiments. Missing YOLO model files are detector-level
+runtime errors; fusion must not fabricate detections to cover that failure.
+
+Inspect noisy-detector fusion behavior with:
+
+```bash
+ros2 topic echo /debug/semantic_fusion_rejections --once
+ros2 topic echo /debug/semantic_fusion_sync --once
+```
+
+Expected rejection reason strings are `invalid_bbox`, `low_score`,
+`small_area`, `stale_detection`, `empty_sector`, `low_valid_ratio`,
+`low_confidence`, `invalid_height`, and `tf_failure`.
+
+Fusion range/height ablations are parameterized in
+`monolidar_25d_bringup/config/ablation`: A1 uses a single center beam, A2 uses
+minimum sector range, A3 uses Q0.20/median sector quantiles, A12 uses clustered
+sector range selection, A6 uses `rho_hat` for height, and A7 uses camera-object
+distance `d_C` for height.
+
 ## Common Metrics
 
 Report only metrics that are actually produced by the run. Do not fill missing

@@ -10,14 +10,72 @@ semantic_fusion_node:
     H_room: 2.4
 
     tau_det: 0.20
+    tau_det_by_class:
+      - "wall:0.20"
+      - "low_wall:0.20"
+      - "table:0.20"
+      - "box:0.20"
+      - "cabinet:0.20"
+      - "door:0.20"
+      - "chair:0.20"
+      - "sofa:0.20"
+      - "person:0.25"
+      - "dynamic_person:0.25"
+      - "unknown_object:0.30"
+      - "synthetic_box:0.20"
     tau_area_min: 64
+    tau_area_min_by_class:
+      - "wall:64"
+      - "low_wall:64"
+      - "table:64"
+      - "box:64"
+      - "cabinet:64"
+      - "door:64"
+      - "chair:64"
+      - "sofa:64"
+      - "person:96"
+      - "dynamic_person:96"
+      - "unknown_object:128"
+      - "synthetic_box:64"
+    max_bbox_aspect_ratio_by_class:
+      - "wall:30.0"
+      - "low_wall:12.0"
+      - "table:12.0"
+      - "box:8.0"
+      - "cabinet:10.0"
+      - "door:12.0"
+      - "chair:8.0"
+      - "sofa:12.0"
+      - "person:8.0"
+      - "dynamic_person:8.0"
+      - "unknown_object:6.0"
+      - "synthetic_box:8.0"
+    max_sector_width_rad: 1.20
     tau_valid_ratio: 0.10
     tau_sync: 0.50
+    max_detection_age_s: 0.50
     sigma_t: 0.20
     artificial_detection_delay_s: 0.0
     sigma_rho_score: 0.50
     sigma_alpha_score: 0.35
     tau_g: 0.05
+    enable_temporal_bbox_smoothing: false
+    bbox_smoothing_alpha: 0.60
+    enable_class_confidence_prior: false
+    class_confidence_prior_by_class:
+      - "wall:1.0"
+      - "low_wall:1.0"
+      - "table:1.0"
+      - "box:1.0"
+      - "cabinet:1.0"
+      - "door:1.0"
+      - "chair:1.0"
+      - "sofa:1.0"
+      - "person:1.0"
+      - "dynamic_person:1.0"
+      - "unknown_object:1.0"
+      - "synthetic_box:1.0"
+    publish_rejection_diagnostics: true
 
     sector_mode: "bbox"
     range_selection_mode: "quantile"
@@ -72,4 +130,5 @@ semantic_fusion_node:
     selected_lidar_sector_topic: /debug/selected_lidar_sector
     semantic_fusion_markers_topic: /debug/semantic_fusion_markers
     sync_debug_topic: /debug/semantic_fusion_sync
+    rejection_diagnostics_topic: /debug/semantic_fusion_rejections
     debug_marker_lifetime_s: 0.25

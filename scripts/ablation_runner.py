@@ -73,6 +73,7 @@ DEFAULT_EXCLUDE_TOPICS = [
     "/debug/semantic_association",
     "/debug/semantic_memory_stats",
     "/debug/semantic_fusion_sync",
+    "/debug/semantic_fusion_rejections",
     "/debug/raw_scan_points",
     "/debug/deskewed_scan",
     "/debug/imu_yaw_prior",
