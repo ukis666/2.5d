@@ -1,0 +1,53 @@
+lidar_imu_slam_node:
+  ros__parameters:
+    scan_topic: /scan
+    imu_topic: /imu/data
+    odom_topic: /odom
+    map_topic: /map
+    raw_scan_topic: /debug/raw_scan_points
+    deskewed_scan_topic: /debug/deskewed_scan
+    imu_yaw_prior_topic: /debug/imu_yaw_prior
+    scan_matching_cost_topic: /debug/scan_matching_cost
+    hessian_condition_topic: /debug/hessian_condition
+    diagnostics_topic: /diagnostics
+
+    map_frame_id: map
+    odom_frame_id: odom
+    base_frame_id: base_link
+    tracking_frame_id: base_footprint
+    publish_map_to_odom_tf: true
+    tf_timeout_s: 0.05
+
+    # Skeleton defaults: good enough for empty-room debugging, intentionally
+    # conservative for scan-matching confidence.
+    prediction_translation_eta: 0.6
+    imu_buffer_capacity: 2000
+    gyro_bias_static_sample_count: 80
+    gyro_bias_static_abs_threshold_radps: 0.05
+    min_imu_samples_per_scan: 2
+    scan_time_fallback_s: 0.10
+
+    map_resolution_m: 0.08
+    map_size_x_m: 12.0
+    map_size_y_m: 12.0
+    log_odds_occ: 0.85
+    log_odds_free: -0.40
+    log_odds_min: -4.0
+    log_odds_max: 4.0
+    occupied_log_odds_threshold: 0.6
+    distance_truncation_m: 1.5
+    occupancy_update_stride: 2
+    max_occupancy_update_range_m: 8.0
+    keyframe_translation_m: 0.20
+    keyframe_yaw_rad: 0.17
+
+    scan_match_stride: 4
+    scan_match_max_iterations: 4
+    scan_match_min_points: 25
+    scan_match_huber_delta_m: 0.20
+    scan_match_prior_weight_xy: 4.0
+    scan_match_prior_weight_yaw: 8.0
+    max_hessian_condition: 1000000.0
+    max_scan_match_step_xy_m: 0.10
+    max_scan_match_step_yaw_rad: 0.08
+    min_valid_beam_ratio: 0.20

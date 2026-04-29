@@ -13,6 +13,8 @@ def generate_launch_description():
     detector_mode = LaunchConfiguration("detector_mode")
     oracle_objects_config = LaunchConfiguration("oracle_objects_config")
     color_detector_config = LaunchConfiguration("color_detector_config")
+    slam_mode = LaunchConfiguration("slam_mode")
+    slam_config = LaunchConfiguration("slam_config")
     rviz = LaunchConfiguration("rviz")
     pre_slam_static_map_tf = LaunchConfiguration("pre_slam_static_map_tf")
 
@@ -26,6 +28,12 @@ def generate_launch_description():
     spawn_robot_launch = PathJoinSubstitution(
         [bringup_share, "launch", "spawn_robot.launch.py"]
     )
+    bridge_config = PathJoinSubstitution(
+        [bringup_share, "config", "gz_bridge.yaml"]
+    )
+    bridge_no_odom_config = PathJoinSubstitution(
+        [bringup_share, "config", "gz_bridge_no_odom.yaml"]
+    )
     semantic_pipeline_launch = PathJoinSubstitution(
         [bringup_share, "launch", "semantic_pipeline.launch.py"]
     )
@@ -34,6 +42,24 @@ def generate_launch_description():
     )
     rviz_config = PathJoinSubstitution(
         [bringup_share, "rviz", "semantic_25d.rviz"]
+    )
+    default_slam_config = PathJoinSubstitution(
+        [bringup_share, "config", "lidar_imu_slam.yaml"]
+    )
+    real_slam_mode = PythonExpression(
+        ["'", slam_mode, "' in ['lidar_imu', 'real_slam']"]
+    )
+    pre_slam_tf_enabled = PythonExpression(
+        [
+            "'",
+            pre_slam_static_map_tf,
+            "'.lower() == 'true' and '",
+            slam_mode,
+            "' not in ['lidar_imu', 'real_slam']",
+        ]
+    )
+    not_real_slam_mode = PythonExpression(
+        ["'", slam_mode, "' not in ['lidar_imu', 'real_slam']"]
     )
 
     return LaunchDescription(
@@ -76,6 +102,19 @@ def generate_launch_description():
                 ),
             ),
             DeclareLaunchArgument(
+                "slam_mode",
+                default_value="pre_slam",
+                description=(
+                    "SLAM mode. pre_slam preserves the temporary static map->odom TF; "
+                    "lidar_imu starts the LiDAR-IMU SLAM skeleton and owns map->odom."
+                ),
+            ),
+            DeclareLaunchArgument(
+                "slam_config",
+                default_value=default_slam_config,
+                description="Parameter YAML for slam_mode:=lidar_imu.",
+            ),
+            DeclareLaunchArgument(
                 "rviz",
                 default_value="true",
                 description="Start RViz with the semantic 2.5D configuration.",
@@ -100,12 +139,24 @@ def generate_launch_description():
                 actions=[
                     IncludeLaunchDescription(
                         PythonLaunchDescriptionSource(spawn_robot_launch),
-                        launch_arguments={"use_sim_time": use_sim_time}.items(),
-                    )
+                        launch_arguments={
+                            "use_sim_time": use_sim_time,
+                            "bridge_config": bridge_config,
+                        }.items(),
+                        condition=IfCondition(not_real_slam_mode),
+                    ),
+                    IncludeLaunchDescription(
+                        PythonLaunchDescriptionSource(spawn_robot_launch),
+                        launch_arguments={
+                            "use_sim_time": use_sim_time,
+                            "bridge_config": bridge_no_odom_config,
+                        }.items(),
+                        condition=IfCondition(real_slam_mode),
+                    ),
                 ],
             ),
             LogInfo(
-                condition=IfCondition(pre_slam_static_map_tf),
+                condition=IfCondition(pre_slam_tf_enabled),
                 msg=(
                     "Pre-SLAM visualization: publishing identity static TF map -> odom. "
                     "Disable pre_slam_static_map_tf when SLAM owns map -> odom."
@@ -134,7 +185,25 @@ def generate_launch_description():
                     "odom",
                 ],
                 parameters=[{"use_sim_time": use_sim_time}],
-                condition=IfCondition(pre_slam_static_map_tf),
+                condition=IfCondition(pre_slam_tf_enabled),
+                output="screen",
+            ),
+            LogInfo(
+                condition=IfCondition(real_slam_mode),
+                msg=(
+                    "LiDAR-IMU SLAM mode: starting lidar_imu_slam_node and leaving "
+                    "/odom unbridged from Gazebo."
+                ),
+            ),
+            Node(
+                package="monolidar_25d_slam",
+                executable="lidar_imu_slam_node",
+                name="lidar_imu_slam_node",
+                parameters=[
+                    slam_config,
+                    {"use_sim_time": use_sim_time},
+                ],
+                condition=IfCondition(real_slam_mode),
                 output="screen",
             ),
             IncludeLaunchDescription(
