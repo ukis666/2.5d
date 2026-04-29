@@ -10,6 +10,11 @@ ablation_runner:
     world: height_test
     deskew_mode: none
 
+lidar_imu_slam_node:
+  ros__parameters:
+    enable_deskew: false
+    deskew_mode: none
+
 semantic_fusion_node:
   ros__parameters:
     sector_mode: "bbox"

@@ -49,6 +49,14 @@ bool stampIsZero(const builtin_interfaces::msg::Time & stamp)
   return stamp.sec == 0 && stamp.nanosec == 0;
 }
 
+builtin_interfaces::msg::Time timeFromNanoseconds(std::int64_t nanoseconds)
+{
+  auto stamp = builtin_interfaces::msg::Time();
+  stamp.sec = static_cast<std::int32_t>(nanoseconds / 1000000000LL);
+  stamp.nanosec = static_cast<std::uint32_t>(nanoseconds % 1000000000LL);
+  return stamp;
+}
+
 builtin_interfaces::msg::Duration durationFromSeconds(double seconds)
 {
   seconds = std::max(0.0, seconds);
@@ -1077,7 +1085,8 @@ private:
     const std::string & decision)
   {
     auto diagnostics = diagnostic_msgs::msg::DiagnosticArray();
-    diagnostics.header.stamp = stampIsZero(detection_stamp) ? now().to_msg() : detection_stamp;
+    diagnostics.header.stamp = stampIsZero(detection_stamp) ?
+      timeFromNanoseconds(now().nanoseconds()) : detection_stamp;
 
     auto status = diagnostic_msgs::msg::DiagnosticStatus();
     status.name = "monolidar_25d_fusion/sync_gate";

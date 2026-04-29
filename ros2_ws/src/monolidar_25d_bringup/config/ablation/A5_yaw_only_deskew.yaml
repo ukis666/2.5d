@@ -3,10 +3,14 @@ ablation_runner:
     config_id: A5
     config_name: A5_yaw_only_deskew
     description: "Yaw-only LiDAR de-skew using IMU gyro around scan midpoint."
-    enabled: false
-    skip_reason: "TODO: yaw-only IMU LaserScan de-skew node/config is not implemented yet."
+    enabled: true
     detector_mode: none
     enable_memory: true
     exclude_recorded_detections: false
     world: height_test
+    deskew_mode: yaw_only_imu
+
+lidar_imu_slam_node:
+  ros__parameters:
+    enable_deskew: true
     deskew_mode: yaw_only_imu

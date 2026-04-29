@@ -1,0 +1,23 @@
+ablation_runner:
+  ros__parameters:
+    config_id: sync_delay_300ms
+    config_name: sync_delay_300ms
+    description: "Stress-sync temporal gate run with 300 ms artificial detection delay."
+    enabled: true
+    detector_mode: color
+    enable_memory: true
+    enable_slam: true
+    exclude_recorded_detections: true
+    exclude_recorded_odom: true
+    world: stress_sync
+
+lidar_imu_slam_node:
+  ros__parameters:
+    enable_deskew: true
+    deskew_mode: yaw_only_imu
+
+semantic_fusion_node:
+  ros__parameters:
+    artificial_detection_delay_s: 0.30
+    sigma_t: 0.20
+    tau_sync: 0.50
