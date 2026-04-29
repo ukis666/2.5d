@@ -48,6 +48,7 @@
       - synthetic_box
       - person
       - dynamic_person
+      - moving_object
       - chair
       - table
       - box
@@ -64,6 +65,7 @@
       - synthetic_box
       - person
       - dynamic_person
+      - moving_object
       - chair
       - table
       - box

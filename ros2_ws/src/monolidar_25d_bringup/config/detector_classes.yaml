@@ -108,6 +108,16 @@ detector_class_contract:
         max: 2.00
         usage: soft_fallback_only
 
+    - canonical_class: moving_object
+      detector_aliases: [moving_object, dynamic_object, mobile_object, movable_object]
+      semantic_fusion_policy: dynamic
+      memory_policy: dynamic
+      default_footprint_xy: [0.45, 0.45]
+      height_prior_m:
+        min: 0.20
+        max: 2.00
+        usage: soft_fallback_only
+
     - canonical_class: unknown_object
       detector_aliases: [unknown, unknown_object, object, generic_object]
       semantic_fusion_policy: general

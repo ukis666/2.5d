@@ -287,6 +287,8 @@ private:
     bool gt_available{false};
     std::size_t est_count{0};
     std::size_t gt_count{0};
+    std::size_t persistent_static_count{0};
+    std::size_t dynamic_persistent_violation_count{0};
     std::size_t true_positive{0};
     std::size_t false_positive{0};
     std::size_t false_negative{0};
@@ -380,6 +382,7 @@ private:
       << "semantic_objects_available,semantic_observations_available,"
       << "gt_objects_available,gt_robot_available,odom_available,"
       << "semantic_object_count,gt_object_count,semantic_observation_samples,"
+      << "persistent_static_count,dynamic_persistent_violation_count,"
       << "tp,fp,fn,precision,recall,f1,"
       << "mean_object_error_m,rmse_object_error_m,mean_height_error_m,rmse_height_error_m,"
       << "pose_samples,latest_pose_error_m,latest_yaw_error_rad,rmse_pos_m,rmse_yaw_rad,"
@@ -549,6 +552,16 @@ private:
     metrics.est_count = latest_objects_ ? latest_objects_->objects.size() : 0U;
     metrics.gt_count = latest_gt_objects_ ? latest_gt_objects_->objects.size() : 0U;
     metrics.gt_available = static_cast<bool>(latest_gt_objects_);
+
+    if (latest_objects_) {
+      for (const auto & object : latest_objects_->objects) {
+        if (object.dynamic && object.persistent) {
+          ++metrics.dynamic_persistent_violation_count;
+        } else if (!object.dynamic && object.persistent) {
+          ++metrics.persistent_static_count;
+        }
+      }
+    }
 
     if (!latest_gt_objects_) {
       return metrics;
@@ -780,6 +793,8 @@ private:
     status.values.push_back(kv("odom_available", latest_odom_ ? "1" : "0"));
     status.values.push_back(kv("semantic_object_count", formatInt(static_cast<std::int64_t>(object_metrics.est_count))));
     status.values.push_back(kv("gt_object_count", formatInt(static_cast<std::int64_t>(object_metrics.gt_count))));
+    status.values.push_back(kv("persistent_static_count", formatInt(static_cast<std::int64_t>(object_metrics.persistent_static_count))));
+    status.values.push_back(kv("dynamic_persistent_violation_count", formatInt(static_cast<std::int64_t>(object_metrics.dynamic_persistent_violation_count))));
     status.values.push_back(kv("tp", formatInt(static_cast<std::int64_t>(object_metrics.true_positive))));
     status.values.push_back(kv("fp", formatInt(static_cast<std::int64_t>(object_metrics.false_positive))));
     status.values.push_back(kv("fn", formatInt(static_cast<std::int64_t>(object_metrics.false_negative))));
@@ -851,6 +866,8 @@ private:
          << object_metrics.est_count << ','
          << object_metrics.gt_count << ','
          << observation_samples_.size() << ','
+         << object_metrics.persistent_static_count << ','
+         << object_metrics.dynamic_persistent_violation_count << ','
          << object_metrics.true_positive << ','
          << object_metrics.false_positive << ','
          << object_metrics.false_negative << ','

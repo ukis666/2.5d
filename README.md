@@ -144,7 +144,8 @@ The canonical class taxonomy is installed from
 `monolidar_25d_bringup/config/detector_classes.yaml`. Detector implementations
 normalize aliases before publishing, so `class_id` and `class_label` use
 canonical names: `wall`, `low_wall`, `table`, `box`, `cabinet`, `door`,
-`chair`, `sofa`, `person`, `dynamic_person`, or `unknown_object`. Height priors
+`chair`, `sofa`, `person`, `dynamic_person`, `moving_object`, or
+`unknown_object`. Height priors
 in the taxonomy are soft fallback metadata only; fusion height output still
 comes from camera angles and LiDAR sector range.
 
@@ -356,6 +357,11 @@ Memory debug outputs:
 /debug/semantic_association
 /debug/semantic_memory_stats
 ```
+
+Dynamic classes (`person`, `dynamic_person`, and `moving_object`) may appear in
+the temporary memory layer, but `dynamic_never_persistent:=true` prevents them
+from becoming persistent. See `docs/dynamic_object_protocol.md` for the
+dynamic-room validation protocol and limitations.
 
 ## Run Height-Aware Renderer
 

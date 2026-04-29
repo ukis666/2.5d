@@ -163,8 +163,8 @@ The canonical detector taxonomy lives in
 `monolidar_25d_bringup/config/detector_classes.yaml`. Dummy, oracle, and color
 detectors normalize aliases before publishing so `class_id` and `class_label`
 use canonical class names such as `wall`, `low_wall`, `table`, `box`,
-`cabinet`, `door`, `chair`, `sofa`, `person`, `dynamic_person`, and
-`unknown_object`.
+`cabinet`, `door`, `chair`, `sofa`, `person`, `dynamic_person`,
+`moving_object`, and `unknown_object`.
 
 `semantic_fusion.yaml`, `semantic_memory.yaml`, and renderer size parameters
 keep manually aligned class lists because the C++ nodes currently consume ROS

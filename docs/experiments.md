@@ -340,7 +340,13 @@ Run:
 
 ```bash
 ros2 launch monolidar_25d_bringup full_sim.launch.py \
-  world:=dynamic_room detector_mode:=color use_sim_time:=true rviz:=true
+  world:=dynamic_room detector_mode:=oracle use_sim_time:=true rviz:=true
+```
+
+Memory-only policy stress:
+
+```bash
+scripts/run_dynamic_memory_test.sh
 ```
 
 Metrics:
@@ -348,12 +354,14 @@ Metrics:
 - Dynamic-class observation count.
 - Dynamic object memory lifetime and decay.
 - False persistence rate after dynamic object motion.
+- `persistent_static_count` and `dynamic_persistent_violation_count`.
 - Runtime rates for semantic observations and objects.
 
 Acceptance criteria:
 
 - Dynamic classes are labelled as dynamic in observations/objects when detected.
 - Dynamic memories decay according to configured dynamic decay parameters.
+- Dynamic objects do not become persistent when `dynamic_never_persistent:=true`.
 - Static and dynamic claims are reported separately.
 
 ## stress_sync

@@ -83,3 +83,14 @@ source is valid for pose metrics only when it is Gazebo/control truth.
 
 Runtime metrics such as CPU and memory may require an external profiler or
 wrapper; when they are not collected, mark them as not collected.
+
+## Dynamic Objects
+
+Dynamic classes are intentionally excluded from persistent semantic map claims.
+`person`, `dynamic_person`, and `moving_object` may appear temporarily in
+`/semantic_objects`, but the default memory policy keeps
+`dynamic_never_persistent:=true` and reports
+`dynamic_persistent_violation_count` for validation. Passing this check does not
+claim complete moving-object tracking; it only verifies that dynamic labels do
+not pollute the persistent static semantic map in the configured validation
+setup.

@@ -1,0 +1,18 @@
+{
+  "frame_id": "map",
+  "description": "Simulation-only oracle object boxes for the dynamic_room world. The dynamic_person descriptor is placed at the midpoint of the moving actor path to exercise dynamic semantic memory policy; these are oracle/debug inputs only and must not be reported as real detector results.",
+  "objects": [
+    {
+      "class_name": "box",
+      "size_xyz": [0.65, 0.55, 0.70],
+      "pose_in_map": [2.35, 1.15, 0.35, 0.0, 0.0, 0.0],
+      "dynamic": false
+    },
+    {
+      "class_name": "dynamic_person",
+      "size_xyz": [0.42, 0.42, 1.40],
+      "pose_in_map": [1.35, 0.0, 0.70, 0.0, 0.0, 0.0],
+      "dynamic": true
+    }
+  ]
+}

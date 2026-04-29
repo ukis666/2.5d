@@ -188,7 +188,8 @@ private:
       {
         "wall:0.22,0.85", "low_wall:0.22,0.80", "table:0.90,0.60",
         "chair:0.45,0.45", "box:0.55,0.55", "synthetic_box:0.55,0.55",
-        "person:0.45,0.45", "dynamic_person:0.45,0.45"});
+        "person:0.45,0.45", "dynamic_person:0.45,0.45",
+        "moving_object:0.45,0.45"});
     parseClassSizes(class_size_entries);
   }
 

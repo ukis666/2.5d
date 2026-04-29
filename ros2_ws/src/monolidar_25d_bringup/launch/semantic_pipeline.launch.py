@@ -10,6 +10,7 @@ from launch_ros.substitutions import FindPackageShare
 
 
 ORACLE_CONFIG_BY_WORLD = {
+    "dynamic_room": "oracle_objects_dynamic_room.json",
     "height_test": "oracle_objects_height_test.json",
 }
 

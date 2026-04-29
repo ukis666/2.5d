@@ -300,7 +300,8 @@ private:
     const std::vector<std::string> default_tau_det_by_class = {
       "wall:0.20", "low_wall:0.20", "table:0.20", "box:0.20", "cabinet:0.20",
       "door:0.20", "chair:0.20", "sofa:0.20", "person:0.25",
-      "dynamic_person:0.25", "unknown_object:0.30", "synthetic_box:0.20"};
+      "dynamic_person:0.25", "moving_object:0.25", "unknown_object:0.30",
+      "synthetic_box:0.20"};
     tau_det_by_class_ = parseClassDoubleMap(
       "tau_det_by_class",
       declare_parameter<std::vector<std::string>>(
@@ -311,7 +312,7 @@ private:
     const std::vector<std::string> default_tau_area_min_by_class = {
       "wall:64", "low_wall:64", "table:64", "box:64", "cabinet:64",
       "door:64", "chair:64", "sofa:64", "person:96", "dynamic_person:96",
-      "unknown_object:128", "synthetic_box:64"};
+      "moving_object:96", "unknown_object:128", "synthetic_box:64"};
     tau_area_min_by_class_ = parseClassDoubleMap(
       "tau_area_min_by_class",
       declare_parameter<std::vector<std::string>>(
@@ -321,7 +322,7 @@ private:
     const std::vector<std::string> default_max_aspect_by_class = {
       "wall:30.0", "low_wall:12.0", "table:12.0", "box:8.0", "cabinet:10.0",
       "door:12.0", "chair:8.0", "sofa:12.0", "person:8.0", "dynamic_person:8.0",
-      "unknown_object:6.0", "synthetic_box:8.0"};
+      "moving_object:8.0", "unknown_object:6.0", "synthetic_box:8.0"};
     max_bbox_aspect_ratio_by_class_ = parseClassDoubleMap(
       "max_bbox_aspect_ratio_by_class",
       declare_parameter<std::vector<std::string>>(
@@ -351,7 +352,7 @@ private:
         "class_confidence_prior_by_class",
         {"wall:1.0", "low_wall:1.0", "table:1.0", "box:1.0", "cabinet:1.0",
           "door:1.0", "chair:1.0", "sofa:1.0", "person:1.0", "dynamic_person:1.0",
-          "unknown_object:1.0", "synthetic_box:1.0"}));
+          "moving_object:1.0", "unknown_object:1.0", "synthetic_box:1.0"}));
     publish_rejection_diagnostics_ =
       declare_parameter<bool>("publish_rejection_diagnostics", true);
 
@@ -414,16 +415,18 @@ private:
 
     object_classes_ = toClassSet(
       declare_parameter<std::vector<std::string>>(
-        "object_classes", {"synthetic_box", "person", "chair", "table", "box"}));
+        "object_classes",
+        {"synthetic_box", "person", "dynamic_person", "moving_object", "chair", "table", "box"}));
     surface_classes_ = toClassSet(
       declare_parameter<std::vector<std::string>>(
         "surface_classes", {"wall", "floor", "ceiling", "surface"}));
     ground_contact_classes_ = toClassSet(
       declare_parameter<std::vector<std::string>>(
-        "ground_contact_classes", {"synthetic_box", "person", "chair", "table", "box"}));
+        "ground_contact_classes",
+        {"synthetic_box", "person", "dynamic_person", "moving_object", "chair", "table", "box"}));
     dynamic_classes_ = toClassSet(
       declare_parameter<std::vector<std::string>>(
-        "dynamic_classes", {"dynamic_person", "person"}));
+        "dynamic_classes", {"person", "dynamic_person", "moving_object"}));
   }
 
   std::array<double, 3> vector3Parameter(
