@@ -1,0 +1,26 @@
+ablation_runner:
+  ros__parameters:
+    config_id: A15
+    config_name: A15_yolo_detector
+    description: "Runtime YOLO detector from camera imagery only."
+    comparison_group: detector
+    enabled: true
+    detector_mode: yolo
+    enable_memory: true
+    exclude_recorded_detections: true
+    exclude_recorded_odom: false
+    requires_yolo_model: true
+    yolo_model_path: models/yolo/monolidar_yolo_sim.onnx
+    world: height_test
+
+yolo_detector_node:
+  ros__parameters:
+    model_path: models/yolo/monolidar_yolo_sim.onnx
+
+semantic_fusion_node:
+  ros__parameters:
+    sector_mode: "bbox"
+    range_selection_mode: "quantile"
+    object_range_quantile: 0.20
+    surface_range_quantile: 0.50
+    height_range_source: "camera_distance"

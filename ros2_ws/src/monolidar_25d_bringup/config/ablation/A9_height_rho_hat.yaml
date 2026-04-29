@@ -1,19 +1,21 @@
 ablation_runner:
   ros__parameters:
-    config_id: A1
-    config_name: A1_center_beam_no_sector
-    description: "Single center LiDAR beam selected from the detection center; no bbox sector aggregation."
+    config_id: A9
+    config_name: A9_height_rho_hat
+    description: "Height band uses selected LiDAR range rho_hat directly."
+    comparison_group: height_model
     enabled: true
     detector_mode: none
     enable_memory: true
     exclude_recorded_detections: false
+    exclude_recorded_odom: false
     world: height_test
 
 semantic_fusion_node:
   ros__parameters:
-    sector_mode: "center_beam"
-    range_selection_mode: "center_beam"
+    sector_mode: "bbox"
+    range_selection_mode: "quantile"
     object_range_quantile: 0.20
     other_range_quantile: 0.20
     surface_range_quantile: 0.50
-    height_range_source: "camera_distance"
+    height_range_source: "rho_hat"

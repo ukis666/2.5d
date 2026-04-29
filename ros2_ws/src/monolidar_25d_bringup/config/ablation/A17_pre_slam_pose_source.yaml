@@ -1,0 +1,22 @@
+ablation_runner:
+  ros__parameters:
+    config_id: A17
+    config_name: A17_pre_slam_pose_source
+    description: "Use the bag's pre-SLAM /odom and TF pose source."
+    comparison_group: pose_source
+    enabled: true
+    detector_mode: none
+    enable_memory: true
+    enable_slam: false
+    exclude_recorded_detections: false
+    exclude_recorded_odom: false
+    pose_source: pre_slam
+    world: height_test
+
+semantic_fusion_node:
+  ros__parameters:
+    sector_mode: "bbox"
+    range_selection_mode: "quantile"
+    object_range_quantile: 0.20
+    surface_range_quantile: 0.50
+    height_range_source: "camera_distance"

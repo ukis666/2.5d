@@ -3,10 +3,12 @@ ablation_runner:
     config_id: A3
     config_name: A3_bbox_sector_q020_surface_median
     description: "BBox sector with Q0.20 for object ranges and median range for surfaces."
+    comparison_group: range_selection
     enabled: true
     detector_mode: none
     enable_memory: true
     exclude_recorded_detections: false
+    exclude_recorded_odom: false
     world: height_test
 
 semantic_fusion_node:

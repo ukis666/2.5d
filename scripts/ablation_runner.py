@@ -25,11 +25,13 @@ import yaml
 
 
 SUMMARY_FIELDS = [
+    "config",
     "config_id",
     "config_name",
     "status",
-    "skip_reason",
+    "metrics_path",
     "metrics_csv",
+    "skip_reason",
     "log_dir",
     "elapsed_wall_s",
     "bag_returncode",
@@ -41,10 +43,16 @@ SUMMARY_FIELDS = [
     "rmse_pos_m",
     "rmse_yaw_rad",
     "object_xy_error_m",
+    "rmse_object_error_m",
     "height_error_m",
+    "rmse_height_error_m",
     "semantic_precision",
     "semantic_recall",
     "semantic_f1",
+    "semantic_objects_available",
+    "semantic_observations_available",
+    "gt_objects_available",
+    "gt_robot_available",
     "memory_object_count",
     "repeated_observation_spatial_std_m",
     "repeated_observation_height_std_m",
@@ -170,6 +178,52 @@ def resolve_existing_path(path_text: str, *, kind: str) -> Path:
     raise FileNotFoundError(f"Could not find {kind} '{path_text}'. Tried:\n  {tried}")
 
 
+def optional_path_candidates(path_text: str) -> List[Path]:
+    if not path_text:
+        return []
+
+    if path_text.startswith("package://"):
+        package_relative = path_text[len("package://") :]
+        package_name, separator, relative = package_relative.partition("/")
+        if not package_name or not separator:
+            return []
+        candidates = [
+            workspace_root() / "src" / package_name / relative,
+            workspace_root() / "install" / package_name / "share" / package_name / relative,
+        ]
+        return unique_paths(candidates)
+
+    raw = Path(path_text).expanduser()
+    if raw.is_absolute():
+        return [raw]
+    candidates = [
+        Path.cwd() / raw,
+        repo_root() / raw,
+        workspace_root() / raw,
+        workspace_root() / "src" / raw,
+    ]
+    return unique_paths(candidates)
+
+
+def unique_paths(paths: Iterable[Path]) -> List[Path]:
+    seen = set()
+    unique: List[Path] = []
+    for path in paths:
+        key = str(path)
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(path)
+    return unique
+
+
+def resolve_optional_existing_path(path_text: str) -> Optional[Path]:
+    for candidate in optional_path_candidates(path_text):
+        if candidate.exists():
+            return candidate.resolve()
+    return None
+
+
 def config_files(configs_path: Path) -> List[Path]:
     if configs_path.is_file():
         return [configs_path]
@@ -198,6 +252,7 @@ def default_config_paths() -> List[Path]:
         bringup / "lidar_imu_slam.yaml",
         bringup / "semantic_fusion.yaml",
         bringup / "semantic_memory.yaml",
+        bringup / "yolo_detector.yaml",
         bringup / "eval.yaml",
     ]
 
@@ -222,6 +277,47 @@ def write_status_metrics(path: Path, status: str, config_id: str, config_name: s
             "config_name": config_name,
             "reason": reason,
         })
+
+
+def node_params(config: Dict[str, Any], node_name: str) -> Dict[str, Any]:
+    node = config.get(node_name, {})
+    if not isinstance(node, dict):
+        return {}
+    params = node.get("ros__parameters", {})
+    return params if isinstance(params, dict) else {}
+
+
+def detector_requires_yolo_model(params: Dict[str, Any]) -> bool:
+    detector_mode = str(params.get("detector_mode", "none")).strip().lower()
+    return detector_mode in {"yolo", "yolo_surface"} or bool_param(
+        params.get("requires_yolo_model"), False)
+
+
+def direct_observation_mode_requested(params: Dict[str, Any]) -> bool:
+    output_mode = str(params.get("output_mode", "")).strip().lower()
+    return output_mode in {"direct_observation", "direct_observations"} or bool_param(
+        params.get("requires_direct_observation_mode"), False)
+
+
+def capability_skip_reason(params: Dict[str, Any], config: Dict[str, Any]) -> str:
+    if direct_observation_mode_requested(params):
+        return (
+            "Direct-observation evaluation is not implemented in this runner; "
+            "the current evaluation path expects /semantic_objects from spatial memory."
+        )
+
+    if detector_requires_yolo_model(params):
+        yolo_params = node_params(config, "yolo_detector_node")
+        model_path = str(
+            params.get("yolo_model_path", yolo_params.get("model_path", "")) or ""
+        ).strip()
+        if not model_path:
+            return "YOLO detector requested but no model_path is configured."
+        if resolve_optional_existing_path(model_path) is None:
+            searched = "; ".join(str(candidate) for candidate in optional_path_candidates(model_path))
+            return f"YOLO model required but missing: {model_path}. Searched: {searched}"
+
+    return ""
 
 
 def latest_eval_metrics(path: Path) -> Dict[str, str]:
@@ -350,7 +446,7 @@ def run_config(
     log_dir.mkdir(parents=True, exist_ok=True)
 
     resolved_config = output_dir / "resolved_params.yaml"
-    merged_config(ablation_path, resolved_config)
+    resolved_data = merged_config(ablation_path, resolved_config)
     append_runner_log(log_dir, f"config_file={ablation_path}")
     append_runner_log(log_dir, f"resolved_params={resolved_config}")
 
@@ -361,6 +457,12 @@ def run_config(
         write_status_metrics(metrics_csv, "skipped", config_id, config_name, reason)
         append_runner_log(log_dir, f"skipped={reason}")
         return RunResult(config_id, config_name, "skipped", reason, metrics_csv, log_dir)
+
+    capability_reason = capability_skip_reason(params, resolved_data)
+    if capability_reason:
+        write_status_metrics(metrics_csv, "skipped", config_id, config_name, capability_reason)
+        append_runner_log(log_dir, f"skipped={capability_reason}")
+        return RunResult(config_id, config_name, "skipped", capability_reason, metrics_csv, log_dir)
 
     if args.dry_run:
         write_status_metrics(metrics_csv, "dry_run", config_id, config_name, "dry run; no ROS processes started")
@@ -422,6 +524,7 @@ def run_config(
             f"world:={world}",
             f"semantic_fusion_config:={resolved_config}",
             f"semantic_memory_config:={resolved_config}",
+            f"yolo_detector_config:={resolved_config}",
             f"enable_memory:={enable_memory}",
         ]
 
@@ -536,11 +639,13 @@ def run_config(
 def summary_row(result: RunResult) -> Dict[str, str]:
     metrics = result.metrics or {}
     return {
+        "config": result.config_name,
         "config_id": result.config_id,
         "config_name": result.config_name,
         "status": result.status,
-        "skip_reason": result.skip_reason,
+        "metrics_path": str(result.metrics_csv),
         "metrics_csv": str(result.metrics_csv),
+        "skip_reason": result.skip_reason,
         "log_dir": str(result.log_dir),
         "elapsed_wall_s": f"{result.elapsed_wall_s:.3f}" if result.elapsed_wall_s else "",
         "bag_returncode": result.bag_returncode,
@@ -552,10 +657,16 @@ def summary_row(result: RunResult) -> Dict[str, str]:
         "rmse_pos_m": metrics.get("rmse_pos_m", ""),
         "rmse_yaw_rad": metrics.get("rmse_yaw_rad", ""),
         "object_xy_error_m": metrics.get("mean_object_error_m", ""),
+        "rmse_object_error_m": metrics.get("rmse_object_error_m", ""),
         "height_error_m": metrics.get("mean_height_error_m", ""),
+        "rmse_height_error_m": metrics.get("rmse_height_error_m", ""),
         "semantic_precision": metrics.get("precision", ""),
         "semantic_recall": metrics.get("recall", ""),
         "semantic_f1": metrics.get("f1", ""),
+        "semantic_objects_available": metrics.get("semantic_objects_available", ""),
+        "semantic_observations_available": metrics.get("semantic_observations_available", ""),
+        "gt_objects_available": metrics.get("gt_objects_available", ""),
+        "gt_robot_available": metrics.get("gt_robot_available", ""),
         "memory_object_count": metrics.get("semantic_object_count", ""),
         "repeated_observation_spatial_std_m": metrics.get("mean_observation_spatial_std_m", ""),
         "repeated_observation_height_std_m": metrics.get("mean_observation_height_std_m", ""),

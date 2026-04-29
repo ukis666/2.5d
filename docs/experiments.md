@@ -135,11 +135,9 @@ Expected rejection reason strings are `invalid_bbox`, `low_score`,
 `small_area`, `stale_detection`, `empty_sector`, `low_valid_ratio`,
 `low_confidence`, `invalid_height`, and `tf_failure`.
 
-Fusion range/height ablations are parameterized in
-`monolidar_25d_bringup/config/ablation`: A1 uses a single center beam, A2 uses
-minimum sector range, A3 uses Q0.20/median sector quantiles, A12 uses clustered
-sector range selection, A6 uses `rho_hat` for height, and A7 uses camera-object
-distance `d_C` for height.
+Fusion, memory, detector, pose-source, and height ablations are parameterized in
+`monolidar_25d_bringup/config/ablation`. The final A1-A18 matrix and
+interpretation rules are documented in `docs/ablation_matrix.md`.
 
 ## LiDAR-IMU SLAM Gazebo Validation
 

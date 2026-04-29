@@ -3,10 +3,12 @@ ablation_runner:
     config_id: A2
     config_name: A2_bbox_sector_min_range
     description: "BBox-to-LiDAR sector fusion with minimum valid range in the sector."
+    comparison_group: range_selection
     enabled: true
     detector_mode: none
     enable_memory: true
     exclude_recorded_detections: false
+    exclude_recorded_odom: false
     world: height_test
 
 semantic_fusion_node:
