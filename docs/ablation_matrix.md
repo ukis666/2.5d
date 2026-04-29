@@ -4,6 +4,10 @@ This matrix is for paper-level comparison on the same rosbag or dataset.
 Each row changes one mathematical or system choice while keeping the rest of
 the semantic 2.5D chain fixed where the current implementation supports it.
 
+Ablations are controlled comparisons, not a leaderboard. Keep the bag, world,
+detector provenance, pose source, and evaluation ground truth source fixed
+except for the axis named by the row. Report skipped rows explicitly.
+
 Run with:
 
 ```bash
@@ -66,6 +70,27 @@ rows:
 
 Missing ground truth remains missing or `nan`. Do not replace missing values
 with placeholders.
+
+## Provenance Columns
+
+Every ablation summary or paper table should include these fields when
+available:
+
+- `world`: e.g. `height_test`, `furniture_room`, `dynamic_room`, or
+  `stress_sync`.
+- `detector_mode`: `none`, `dummy`, `oracle`, `color`, `yolo`, or
+  `yolo_surface`.
+- `detector_provenance`: `replayed`, `dummy`, `oracle-assisted`,
+  `controlled-color`, `synthetic-trained-yolo`, `real-trained-yolo`, or
+  `mixed-trained-yolo`.
+- `pose_source`: `pre_slam`, `lidar_imu`, or `replayed`.
+- `ground_truth_source`: `none`, `controlled-world-eval`, or
+  `held-out-real-labels`.
+- `skip_reason`: required when a row cannot run because an ONNX model,
+  evaluation path, bag topic, or launch dependency is unavailable.
+
+These columns prevent oracle-assisted or synthetic-trained rows from being
+mistaken for real-detector or real-hardware evidence.
 
 ## Forbidden Comparisons
 

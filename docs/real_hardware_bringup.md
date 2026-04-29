@@ -4,6 +4,11 @@ This repository is still Gazebo-validated first. The real hardware launch is a
 conservative skeleton for Raspberry Pi 5 bringup and has not been validated on a
 physical robot in this repository.
 
+Any real-hardware report must be separated from the Gazebo/oracle/synthetic
+YOLO results in this repository. The monocular camera supplies semantic labels
+and image angles, not metric depth; the 2D LiDAR supplies planar range and the
+SLAM anchor, not dense 3D geometry.
+
 ## Required Physical Sensors
 
 - Raspberry Pi 5 running ROS 2 Jazzy.
@@ -166,3 +171,20 @@ those detections from the bag instead of starting YOLO.
 
 Any hardware report must clearly separate these unvalidated items from the
 Gazebo validation already present in the repository.
+
+## Minimum Evidence For A Hardware Claim
+
+Before claiming hardware performance, record and archive:
+
+- The exact sensor models, driver versions, launch arguments, and frame IDs.
+- Static extrinsics and CameraInfo used for the run.
+- A raw bag containing `/scan`, `/imu/data`, `/camera/image_raw`,
+  `/camera/camera_info`, `/tf`, and `/tf_static`.
+- The detector model provenance, including whether any synthetic Gazebo labels
+  were used.
+- A held-out evaluation source for real detections and semantic objects, or a
+  clear statement that no real-world accuracy metric is available.
+- Runtime CPU, memory, and rate measurements collected on the target machine.
+
+Without these items, the hardware launch remains a bringup skeleton and should
+not be cited as a validated deployment.

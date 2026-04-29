@@ -4,6 +4,10 @@ This project targets semantic 2.5D indoor mapping, not dense 3D
 reconstruction. The output is a semantic memory layer and height-aware
 visualization over a 2D map.
 
+The current validation is primarily Gazebo-based. Unless a separate report
+contains physical sensor details, calibration, bags, held-out labels, and
+metrics, this repository does not claim final real-world performance.
+
 ## Sensor Observability
 
 - A monocular camera alone does not provide metric depth.
@@ -40,8 +44,24 @@ Detector quality directly affects the semantic map.
   plus image-only structural surface cues. It is useful for Gazebo wall/door
   validation and can be replaced by a trained segmentation detector later; it
   must not be reported as a final learned surface detector.
+- A YOLO model trained only from Gazebo oracle labels is synthetic-trained. It
+  may be evaluated as controlled synthetic-domain inference, but not as
+  real-world detector performance.
 - Real image detector results must be reported separately from oracle, color,
   and `yolo_surface` detector results.
+
+## Simulation Provenance
+
+Simulation-only workflows must stay labeled:
+
+- Oracle-assisted: any result using `detector_mode:=oracle`.
+- Controlled color: any result using `detector_mode:=color`.
+- Synthetic-trained YOLO: any YOLO model trained or fine-tuned with exported
+  Gazebo oracle labels.
+- Pre-SLAM: any result using Gazebo odometry/TF or the temporary identity
+  `map -> odom` transform.
+
+These labels are part of the result, not optional caveats.
 
 ## Pre-SLAM Versus Real SLAM
 

@@ -18,6 +18,13 @@ The current default is pre-SLAM simulation. Gazebo odometry/TF and a temporary
 identity `map -> odom` transform are used only to keep the simulation and RViz
 flow runnable until the real LiDAR-IMU SLAM slice owns localization.
 
+The architecture is simulation-first and provenance-aware. A result must state
+whether it used pre-SLAM Gazebo pose, the `lidar_imu` SLAM slice, oracle
+detections, color-threshold detections, synthetic-trained YOLO, or a real image
+detector. These modes are not interchangeable evidence. In all modes the camera
+contributes semantic labels and image angles, while the LiDAR provides the
+planar range anchor and, in `lidar_imu` mode, the SLAM backbone.
+
 ## Mathematical Block To ROS 2 Node Mapping
 
 | Block | Current ROS 2 package/node | Inputs | Outputs | Status |
@@ -153,11 +160,39 @@ The final semantic 2.5D output path is `/semantic_25d_markers` and
 `/semantic_25d_points`. The fixed-height `/map_25d_baseline_*` topics are kept
 only for debugging and baseline comparison.
 
+## Controlled Worlds
+
+Committed Gazebo worlds currently cover:
+
+| World | Architecture validation target |
+| --- | --- |
+| `empty_room` | Launch, bridges, TF, RViz fixed frame, sensor frame IDs, and baseline scan visualization. |
+| `height_test` | Camera-LiDAR sector fusion, robust range selection, height-band estimation, memory, and renderer output. |
+| `furniture_room` | Multi-class static object memory association and renderer class sizing. |
+| `dynamic_room` | Dynamic-class handling, memory decay, and non-persistent dynamic objects. |
+| `stress_sync` | Detection/scan timing, sync gates, stale detection rejection, and yaw/deskew diagnostics. |
+
+`corridor_loop` is a planned validation world in the design documents, but it is
+not a committed runnable world in the current repository. Do not cite
+`corridor_loop` results until the world, launch support, and evaluation
+descriptor are added.
+
 ## Detector Contract
 
 `/detections` is the only detector output consumed by semantic fusion. Detector
 nodes may publish mode-specific debug topics, but they must not publish semantic
 observations or semantic objects.
+
+Launch detector modes have the following boundaries:
+
+| Mode | Runtime input | Intended use | Reporting boundary |
+| --- | --- | --- | --- |
+| `none` | No detector node; replayed `/detections` may be present | Bag replay or no-detection tests | State the provenance of recorded detections. |
+| `dummy` | Timer/synthetic smoke-test generation | ROS graph smoke tests | Never report as detector or mapping performance. |
+| `oracle` | Controlled-world object config, camera info, TF | Simulation/debug geometry validation | Label all results oracle-assisted. |
+| `color` | `/camera/image_raw`, `/camera/camera_info` | Controlled Gazebo color/surface validation | Image-only but not a general real detector. |
+| `yolo` | `/camera/image_raw`, `/camera/camera_info` | Runtime image detector with ONNX model | Report model provenance, especially synthetic-trained models. |
+| `yolo_surface` | YOLO detections plus image-only surface/color detections | Optional structural-surface aggregation | Report as aggregation; do not call it a final learned surface detector. |
 
 The canonical detector taxonomy lives in
 `monolidar_25d_bringup/config/detector_classes.yaml`. Dummy, oracle, and color

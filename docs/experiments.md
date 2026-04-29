@@ -13,6 +13,26 @@ Record bags under `ros2_ws/bags/` or repository-root `bags/`. Write metrics
 under `results/`. Both directories are ignored by default because they are
 runtime artifacts.
 
+## Reporting Rules
+
+Every experiment report must state the world, detector mode, pose source, bag
+or live run source, and whether evaluation ground truth was available. Do not
+merge the following result categories:
+
+| Category | Valid interpretation |
+| --- | --- |
+| `dummy` | Smoke-test ROS graph behavior only. |
+| `oracle` | Oracle-assisted simulation/debug geometry and fusion validation. |
+| `color` | Controlled-simulation camera-only detector validation. |
+| `synthetic-trained yolo` | Learned detector behavior in the synthetic domain used for training/export. |
+| `real-trained yolo` | Real detector behavior only when trained and evaluated with held-out real labels. |
+| `pre_slam` | Gazebo/RViz development pose source, not a LiDAR-IMU SLAM result. |
+| `lidar_imu` | Current buildable SLAM slice; report diagnostics and limitations with metrics. |
+
+The camera contributes semantic labels and horizontal/vertical image angles. It
+does not provide metric depth by itself. The LiDAR provides the planar range
+anchor and, in `lidar_imu` experiments, the localization backbone.
+
 ## Synthetic YOLO Dataset Export
 
 `scripts/export_yolo_dataset_from_gazebo.py` is offline tooling for detector
@@ -246,6 +266,13 @@ Acceptance criteria:
   `/tf_static` publish.
 - RViz opens with `map` as fixed frame.
 - Pre-SLAM `map -> odom` transform is present when `slam_mode:=pre_slam`.
+
+## corridor_loop
+
+`corridor_loop` appears in the design roadmap but is not a committed runnable
+world in the current repository. Leave it out of experiment tables, Gazebo
+suite runs, and ablation summaries until the world file, launch support, and
+evaluation descriptor are added.
 
 ## height_test
 

@@ -4,6 +4,25 @@ This project is still in Gazebo/laptop validation. The Raspberry Pi 5 target is 
 future deployment constraint, so these budgets are measurement targets rather
 than hardware claims.
 
+Report runtime measurements with the detector mode, pose source, machine, ROS
+2/Gazebo environment, and whether YOLO used CPU or GPU. Do not convert a laptop
+Gazebo profile into a Raspberry Pi 5 claim, and do not report synthetic-trained
+YOLO throughput as evidence of real-detector accuracy.
+
+## Measurement Boundaries
+
+- `pre_slam` profiles include Gazebo pose/TF convenience and are not SLAM
+  runtime evidence.
+- `lidar_imu` profiles should include scan/IMU diagnostics and map update
+  behavior.
+- `oracle` detector profiles measure simulation/debug projection cost, not real
+  perception cost.
+- `color` detector profiles are controlled image-thresholding cost, not learned
+  detector throughput.
+- `yolo` and `yolo_surface` profiles must state ONNX model path, input size,
+  execution provider, and whether the model is synthetic-trained or
+  real-trained.
+
 ## Recommended Runtime Rates
 
 - LiDAR processing: process every incoming A1M8-style scan, expected around

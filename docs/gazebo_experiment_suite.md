@@ -9,6 +9,12 @@ simulation/debug only, and `/sim/ground_truth/*` is launched only through the
 evaluation workflow. Ground truth is not fed to SLAM, fusion, memory, or the
 semantic renderer.
 
+The suite is for repeatable controlled-world runs, not for final real-world
+claims. `oracle` rows are oracle-assisted, `color` rows are controlled
+simulation image-detector rows, and `yolo` or `yolo_surface` rows must state the
+ONNX model provenance. A model trained only from exported Gazebo labels is
+synthetic-trained.
+
 ## Build First
 
 ```bash
@@ -48,6 +54,21 @@ available.
 
 The runner also exposes `--bag-storage`, `--startup-delay-sec`, and
 `--process-check-delay-sec` for local environment tuning.
+
+## Supported World Scope
+
+| World | Suite status | What the run validates |
+| --- | --- | --- |
+| `height_test` | Supported | Height-band fusion, memory, renderer, and controlled evaluation GT. |
+| `furniture_room` | Supported | Multi-class static semantic memory behavior. |
+| `dynamic_room` | Supported | Dynamic-label handling and decay policies. |
+| `stress_sync` | Supported | Detection/scan synchronization and deskew diagnostics. |
+| `empty_room` | Use direct launch/smoke script | Basic launch, bridges, frames, and no-object checks. |
+| `corridor_loop` | Not committed | Planned world only; do not report suite results. |
+
+Use the README first-run commands or `scripts/smoke_gazebo_semantic_pipeline.sh`
+for `empty_room`. Add `corridor_loop` to this table only after the world,
+launch support, and evaluation descriptor exist.
 
 ## Outputs
 
