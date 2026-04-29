@@ -127,6 +127,31 @@ Equivalent helper scripts are available from the repository root:
 ./scripts/run_height_test_color.sh
 ```
 
+## Detector Contract
+
+All detector modes publish the same canonical `/detections` topic:
+
+```text
+/detections  monolidar_25d_msgs/msg/Detection2DArray
+```
+
+`/detections` is the only detector output consumed by `semantic_fusion_node`.
+Mode-specific topics such as `/debug/color_detector_image` and
+`/debug/oracle_detection_markers` are debug-only.
+
+The canonical class taxonomy is installed from
+`monolidar_25d_bringup/config/detector_classes.yaml`. Detector implementations
+normalize aliases before publishing, so `class_id` and `class_label` use
+canonical names: `wall`, `low_wall`, `table`, `box`, `cabinet`, `door`,
+`chair`, `sofa`, `person`, `dynamic_person`, or `unknown_object`. Height priors
+in the taxonomy are soft fallback metadata only; fusion height output still
+comes from camera angles and LiDAR sector range.
+
+YOLO is not introduced yet. The planned YOLO detector must be image-only at
+runtime, consuming `/camera/image_raw` plus `/camera/camera_info` and publishing
+canonical `/detections`. Oracle mode is only for geometry/fusion validation;
+color mode is controlled simulation validation from camera pixels.
+
 ## Run Oracle Detector
 
 The oracle detector is opt-in, simulation/debug only, and publishes detections

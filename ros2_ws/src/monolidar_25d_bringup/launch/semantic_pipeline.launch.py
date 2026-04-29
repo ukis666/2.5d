@@ -37,6 +37,7 @@ def maybe_start_oracle_detector(context, *args, **kwargs):
         return []
 
     use_sim_time = LaunchConfiguration("use_sim_time")
+    detector_classes_config = LaunchConfiguration("detector_classes_config")
     return [
         Node(
             package="monolidar_25d_perception",
@@ -51,6 +52,7 @@ def maybe_start_oracle_detector(context, *args, **kwargs):
                     "map_frame_id": "map",
                     "camera_optical_frame_id": "camera_optical_frame",
                     "debug_marker_topic": "/debug/oracle_detection_markers",
+                    "class_taxonomy_path": detector_classes_config,
                 }
             ],
             output="screen",
@@ -64,6 +66,7 @@ def maybe_start_color_detector(context, *args, **kwargs):
 
     use_sim_time = LaunchConfiguration("use_sim_time")
     color_detector_config = LaunchConfiguration("color_detector_config")
+    detector_classes_config = LaunchConfiguration("detector_classes_config")
     return [
         Node(
             package="monolidar_25d_perception",
@@ -78,6 +81,7 @@ def maybe_start_color_detector(context, *args, **kwargs):
                     "debug_image_topic": "/debug/color_detector_image",
                     "config_path": color_detector_config,
                     "publish_debug_image": True,
+                    "class_taxonomy_path": detector_classes_config,
                 }
             ],
             output="screen",
@@ -91,6 +95,7 @@ def generate_launch_description():
     semantic_fusion_config = LaunchConfiguration("semantic_fusion_config")
     semantic_memory_config = LaunchConfiguration("semantic_memory_config")
     enable_memory = LaunchConfiguration("enable_memory")
+    detector_classes_config = LaunchConfiguration("detector_classes_config")
     sensor_config = PathJoinSubstitution(
         [FindPackageShare("monolidar_25d_description"), "config", "sensors.yaml"]
     )
@@ -102,6 +107,9 @@ def generate_launch_description():
     )
     color_detector_config = PathJoinSubstitution(
         [FindPackageShare("monolidar_25d_bringup"), "config", "color_detector.yaml"]
+    )
+    default_detector_classes_config = PathJoinSubstitution(
+        [FindPackageShare("monolidar_25d_bringup"), "config", "detector_classes.yaml"]
     )
 
     return LaunchDescription(
@@ -152,6 +160,13 @@ def generate_launch_description():
                     "This detector consumes camera imagery only and does not use Gazebo ground truth."
                 ),
             ),
+            DeclareLaunchArgument(
+                "detector_classes_config",
+                default_value=default_detector_classes_config,
+                description=(
+                    "Canonical detector class taxonomy used to normalize /detections outputs."
+                ),
+            ),
             Node(
                 package="monolidar_25d_perception",
                 executable="dummy_detector_node.py",
@@ -162,6 +177,7 @@ def generate_launch_description():
                         "use_sim_time": use_sim_time,
                         "detections_topic": "/detections",
                         "frame_id": "camera_optical_frame",
+                        "class_taxonomy_path": detector_classes_config,
                     }
                 ],
                 output="screen",

@@ -35,8 +35,10 @@ semantic_fusion_node:
     tf_timeout_s: 0.05
     allow_tf_fallback: true
 
+    # Keep these lists manually aligned with detector_classes.yaml. The C++
+    # fusion node consumes ROS parameters and does not parse the detector
+    # taxonomy YAML directly to avoid adding a new runtime dependency here.
     object_classes:
-      - synthetic_box
       - person
       - dynamic_person
       - chair
@@ -44,15 +46,15 @@ semantic_fusion_node:
       - box
       - cabinet
       - sofa
-      - door
       - low_wall
+      - synthetic_box  # legacy bag compatibility; detectors normalize this to box
     surface_classes:
       - wall
       - floor
       - ceiling
       - surface
+      - door
     ground_contact_classes:
-      - synthetic_box
       - person
       - dynamic_person
       - chair
@@ -61,6 +63,7 @@ semantic_fusion_node:
       - cabinet
       - sofa
       - low_wall
+      - synthetic_box  # legacy bag compatibility; detectors normalize this to box
     dynamic_classes:
       - dynamic_person
       - person

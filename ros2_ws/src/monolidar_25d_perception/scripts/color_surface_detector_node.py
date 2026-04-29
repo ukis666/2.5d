@@ -20,6 +20,8 @@ from sensor_msgs.msg import CameraInfo, Image
 
 from monolidar_25d_msgs.msg import Detection2D, Detection2DArray
 
+from class_normalization import ClassNormalizer
+
 
 @dataclass
 class ThresholdRange:
@@ -54,6 +56,7 @@ class ColorSurfaceDetectorNode(Node):
         self.declare_parameter("morph_open_iterations", 1)
         self.declare_parameter("morph_close_iterations", 1)
         self.declare_parameter("max_detections_per_class", 12)
+        self.declare_parameter("class_taxonomy_path", "")
 
         self.image_topic = self.get_parameter("image_topic").value
         self.camera_info_topic = self.get_parameter("camera_info_topic").value
@@ -66,6 +69,10 @@ class ColorSurfaceDetectorNode(Node):
         self.morph_open_iterations = int(self.get_parameter("morph_open_iterations").value)
         self.morph_close_iterations = int(self.get_parameter("morph_close_iterations").value)
         self.max_detections_per_class = int(self.get_parameter("max_detections_per_class").value)
+        self.class_taxonomy_path = self.get_parameter("class_taxonomy_path").value
+        self.class_normalizer = ClassNormalizer.from_yaml(
+            self.class_taxonomy_path, self.get_logger()
+        )
 
         self.color_classes = self.load_color_config(self.config_path)
         if not self.color_classes:
@@ -120,8 +127,11 @@ class ColorSurfaceDetectorNode(Node):
                 self.get_logger().warning("Skipping color class without a name")
                 continue
 
-            class_id = str(entry.get("class_id", name)).strip()
-            class_label = str(entry.get("class_label", class_id)).strip()
+            raw_class_id = str(entry.get("class_id", name)).strip()
+            raw_class_label = str(entry.get("class_label", raw_class_id)).strip()
+            class_id, class_label = self.class_normalizer.normalize_detection_pair(
+                raw_class_id, raw_class_label
+            )
             tau_area_min = int(entry.get("tau_area_min", self.global_tau_area_min))
             score = float(entry.get("score", 0.85))
             debug_rgb = self.parse_triplet(entry.get("debug_rgb", [255, 255, 255]), "debug_rgb")

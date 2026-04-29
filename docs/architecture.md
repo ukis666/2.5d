@@ -120,7 +120,7 @@ bbox-sector computation must use `camera_optical_frame`, not `camera_link`.
 ## Data Flow
 
 1. Gazebo publishes sensor streams and TF through `ros_gz_bridge`.
-2. A detector mode publishes `/detections`.
+2. A detector mode publishes canonical `/detections`.
 3. `semantic_fusion_node` synchronizes detections with the latest scan and
    camera intrinsics, converts bbox or mask pixels to horizontal and vertical
    angles, selects a LiDAR sector, chooses robust range, and emits a
@@ -135,3 +135,26 @@ bbox-sector computation must use `camera_optical_frame`, not `camera_link`.
 The final semantic 2.5D output path is `/semantic_25d_markers` and
 `/semantic_25d_points`. The fixed-height `/map_25d_baseline_*` topics are kept
 only for debugging and baseline comparison.
+
+## Detector Contract
+
+`/detections` is the only detector output consumed by semantic fusion. Detector
+nodes may publish mode-specific debug topics, but they must not publish semantic
+observations or semantic objects.
+
+The canonical detector taxonomy lives in
+`monolidar_25d_bringup/config/detector_classes.yaml`. Dummy, oracle, and color
+detectors normalize aliases before publishing so `class_id` and `class_label`
+use canonical class names such as `wall`, `low_wall`, `table`, `box`,
+`cabinet`, `door`, `chair`, `sofa`, `person`, `dynamic_person`, and
+`unknown_object`.
+
+`semantic_fusion.yaml`, `semantic_memory.yaml`, and renderer size parameters
+keep manually aligned class lists because the C++ nodes currently consume ROS
+parameters rather than parsing the taxonomy YAML directly. This duplication is
+intentional for the current slice to avoid adding a new C++ YAML dependency.
+
+The planned YOLO detector must consume only `/camera/image_raw` and
+`/camera/camera_info` at runtime and publish the same canonical `/detections`
+message contract. The oracle detector is limited to geometry/fusion validation,
+and the color detector is limited to controlled simulation validation.

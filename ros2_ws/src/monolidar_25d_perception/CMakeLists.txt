@@ -12,6 +12,12 @@ install(
 )
 
 install(
+  FILES
+    scripts/class_normalization.py
+  DESTINATION lib/${PROJECT_NAME}
+)
+
+install(
   DIRECTORY config
   DESTINATION share/${PROJECT_NAME}
 )

@@ -13,6 +13,7 @@ def generate_launch_description():
     detector_mode = LaunchConfiguration("detector_mode")
     oracle_objects_config = LaunchConfiguration("oracle_objects_config")
     color_detector_config = LaunchConfiguration("color_detector_config")
+    detector_classes_config = LaunchConfiguration("detector_classes_config")
     slam_mode = LaunchConfiguration("slam_mode")
     slam_config = LaunchConfiguration("slam_config")
     rviz = LaunchConfiguration("rviz")
@@ -99,6 +100,15 @@ def generate_launch_description():
                 ),
                 description=(
                     "Simulation-only HSV/RGB threshold config for detector_mode:=color."
+                ),
+            ),
+            DeclareLaunchArgument(
+                "detector_classes_config",
+                default_value=PathJoinSubstitution(
+                    [bringup_share, "config", "detector_classes.yaml"]
+                ),
+                description=(
+                    "Canonical detector class taxonomy passed to detector modes."
                 ),
             ),
             DeclareLaunchArgument(
@@ -214,6 +224,7 @@ def generate_launch_description():
                     "world": world,
                     "oracle_objects_config": oracle_objects_config,
                     "color_detector_config": color_detector_config,
+                    "detector_classes_config": detector_classes_config,
                 }.items(),
             ),
             IncludeLaunchDescription(
