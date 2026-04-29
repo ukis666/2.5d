@@ -89,6 +89,34 @@ def maybe_start_color_detector(context, *args, **kwargs):
     ]
 
 
+def maybe_start_yolo_detector(context, *args, **kwargs):
+    if LaunchConfiguration("detector_mode").perform(context) != "yolo":
+        return []
+
+    use_sim_time = LaunchConfiguration("use_sim_time")
+    yolo_detector_config = LaunchConfiguration("yolo_detector_config")
+    detector_classes_config = LaunchConfiguration("detector_classes_config")
+    return [
+        Node(
+            package="monolidar_25d_perception",
+            executable="yolo_detector_node.py",
+            name="yolo_detector_node",
+            parameters=[
+                yolo_detector_config,
+                {
+                    "use_sim_time": use_sim_time,
+                    "image_topic": "/camera/image_raw",
+                    "camera_info_topic": "/camera/camera_info",
+                    "detections_topic": "/detections",
+                    "class_map_yaml": detector_classes_config,
+                    "class_taxonomy_path": detector_classes_config,
+                },
+            ],
+            output="screen",
+        )
+    ]
+
+
 def generate_launch_description():
     use_sim_time = LaunchConfiguration("use_sim_time")
     detector_mode = LaunchConfiguration("detector_mode")
@@ -108,6 +136,9 @@ def generate_launch_description():
     color_detector_config = PathJoinSubstitution(
         [FindPackageShare("monolidar_25d_bringup"), "config", "color_detector.yaml"]
     )
+    yolo_detector_config = PathJoinSubstitution(
+        [FindPackageShare("monolidar_25d_bringup"), "config", "yolo_detector.yaml"]
+    )
     default_detector_classes_config = PathJoinSubstitution(
         [FindPackageShare("monolidar_25d_bringup"), "config", "detector_classes.yaml"]
     )
@@ -122,7 +153,7 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 "detector_mode",
                 default_value="dummy",
-                description="Detector mode. Supported: dummy, color, oracle, none.",
+                description="Detector mode. Supported: dummy, color, oracle, yolo, none.",
             ),
             DeclareLaunchArgument(
                 "semantic_fusion_config",
@@ -161,6 +192,14 @@ def generate_launch_description():
                 ),
             ),
             DeclareLaunchArgument(
+                "yolo_detector_config",
+                default_value=yolo_detector_config,
+                description=(
+                    "Runtime YOLO ONNX detector config for detector_mode:=yolo. "
+                    "This detector consumes camera imagery only."
+                ),
+            ),
+            DeclareLaunchArgument(
                 "detector_classes_config",
                 default_value=default_detector_classes_config,
                 description=(
@@ -184,6 +223,7 @@ def generate_launch_description():
             ),
             OpaqueFunction(function=maybe_start_oracle_detector),
             OpaqueFunction(function=maybe_start_color_detector),
+            OpaqueFunction(function=maybe_start_yolo_detector),
             Node(
                 package="monolidar_25d_fusion",
                 executable="semantic_fusion_node",

@@ -28,7 +28,7 @@ The fixed-height LiDAR extrusion mapper is a baseline/debug visualization only.
 
 - A ROS 2 Jazzy package layout for reproducible semantic 2.5D mapping work.
 - A Gazebo validation harness with monocular camera, IMU, and 2D LiDAR topics.
-- Explicit dummy, oracle/debug, and color-based detector modes.
+- Explicit dummy, oracle/debug, color-based, and YOLO ONNX detector modes.
 - Camera bbox/mask to LiDAR-sector fusion that publishes semantic observations.
 - Spatial-hash semantic memory and marker output from semantic observations.
 - A height-aware semantic renderer that uses semantic object height bands.
@@ -147,10 +147,12 @@ canonical names: `wall`, `low_wall`, `table`, `box`, `cabinet`, `door`,
 in the taxonomy are soft fallback metadata only; fusion height output still
 comes from camera angles and LiDAR sector range.
 
-YOLO is not introduced yet. The planned YOLO detector must be image-only at
-runtime, consuming `/camera/image_raw` plus `/camera/camera_info` and publishing
-canonical `/detections`. Oracle mode is only for geometry/fusion validation;
-color mode is controlled simulation validation from camera pixels.
+`detector_mode:=yolo` starts an image-only ONNX Runtime detector. It consumes
+`/camera/image_raw` plus `/camera/camera_info` and publishes canonical
+`/detections`; it does not subscribe to Gazebo ground truth, semantic
+observations, semantic objects, or evaluation topics. Oracle mode is only for
+geometry/fusion validation; color mode is controlled simulation validation from
+camera pixels.
 
 ## Run Oracle Detector
 
@@ -242,6 +244,41 @@ Debug image output:
 
 ```bash
 ros2 topic echo /debug/color_detector_image --once
+```
+
+## Run YOLO ONNX Detector
+
+The YOLO runtime node is optional and requires an ONNX model plus `onnxruntime`
+available in the ROS Python environment. Do not install Python packages with
+global `pip`; prefer an OS/package-managed route or a documented isolated
+environment. If `onnxruntime` is unavailable, `model_path` is missing, or the
+class map cannot be loaded, the node exits with an explicit error and publishes
+no fake detections.
+
+The default config is installed from
+`monolidar_25d_bringup/config/yolo_detector.yaml` and points at the ignored
+artifact `models/yolo/monolidar_yolo_sim.onnx`, produced by the offline tooling
+under `tools/yolo/`.
+
+```bash
+source /opt/ros/jazzy/setup.bash
+cd /home/uki/codex_ws/2_5d/ros2_ws
+source install/setup.bash
+ros2 launch monolidar_25d_bringup full_sim.launch.py \
+  world:=height_test detector_mode:=yolo use_sim_time:=true rviz:=true
+```
+
+Supported ONNX outputs are Ultralytics YOLOv8/YOLOv11 raw detect tensors
+`[1, 4+C, N]` or `[1, N, 4+C]`, and post-NMS tensors `[1, N, 6]`/`[N, 6]` with
+`x1, y1, x2, y2, score, class_id`. The configured `class_map_yaml` order must
+match the model class order. Bounding boxes are letterboxed to the configured
+input size and mapped back to the original image coordinates before publishing.
+
+Debug outputs:
+
+```text
+/debug/yolo_detector_image
+/debug/yolo_stats
 ```
 
 ## Run Semantic Fusion

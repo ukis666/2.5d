@@ -6,10 +6,21 @@ yolo_detector_node:
     image_topic: /camera/image_raw
     camera_info_topic: /camera/camera_info
     detections_topic: /detections
+    debug_image_topic: /debug/yolo_detector_image
+    debug_stats_topic: /debug/yolo_stats
+    class_map_yaml: package://monolidar_25d_bringup/config/detector_classes.yaml
+    class_taxonomy_path: package://monolidar_25d_bringup/config/detector_classes.yaml
+    # Backward-compatible alias accepted by the node.
     class_config_path: package://monolidar_25d_bringup/config/detector_classes.yaml
-    input_size: 640
+    input_width: 640
+    input_height: 640
+    # Backward-compatible square input alias. Keep 0 so input_width/height win.
+    input_size: 0
     confidence_threshold: 0.25
     nms_iou_threshold: 0.45
-    frame_id: camera_optical_frame
-    use_ground_truth: false
-    detector_origin: synthetic_or_real_trained_yolo
+    max_detections: 100
+    device: cpu
+    publish_debug_image: false
+    publish_stats: true
+    normalize_mean: [0.0, 0.0, 0.0]
+    normalize_std: [1.0, 1.0, 1.0]

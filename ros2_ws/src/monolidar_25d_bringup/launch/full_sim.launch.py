@@ -13,6 +13,7 @@ def generate_launch_description():
     detector_mode = LaunchConfiguration("detector_mode")
     oracle_objects_config = LaunchConfiguration("oracle_objects_config")
     color_detector_config = LaunchConfiguration("color_detector_config")
+    yolo_detector_config = LaunchConfiguration("yolo_detector_config")
     detector_classes_config = LaunchConfiguration("detector_classes_config")
     slam_mode = LaunchConfiguration("slam_mode")
     slam_config = LaunchConfiguration("slam_config")
@@ -82,7 +83,7 @@ def generate_launch_description():
                 "detector_mode",
                 default_value="dummy",
                 description=(
-                    "Detector mode for the semantic pipeline. Supported: dummy, color, oracle, none."
+                    "Detector mode for the semantic pipeline. Supported: dummy, color, oracle, yolo, none."
                 ),
             ),
             DeclareLaunchArgument(
@@ -100,6 +101,16 @@ def generate_launch_description():
                 ),
                 description=(
                     "Simulation-only HSV/RGB threshold config for detector_mode:=color."
+                ),
+            ),
+            DeclareLaunchArgument(
+                "yolo_detector_config",
+                default_value=PathJoinSubstitution(
+                    [bringup_share, "config", "yolo_detector.yaml"]
+                ),
+                description=(
+                    "Runtime YOLO ONNX config for detector_mode:=yolo. The node consumes "
+                    "only /camera/image_raw and /camera/camera_info."
                 ),
             ),
             DeclareLaunchArgument(
@@ -224,6 +235,7 @@ def generate_launch_description():
                     "world": world,
                     "oracle_objects_config": oracle_objects_config,
                     "color_detector_config": color_detector_config,
+                    "yolo_detector_config": yolo_detector_config,
                     "detector_classes_config": detector_classes_config,
                 }.items(),
             ),
