@@ -1,0 +1,229 @@
+# Experiments
+
+All experiments should start from a clean build:
+
+```bash
+source /opt/ros/jazzy/setup.bash
+cd /home/uki/codex_ws/2_5d/ros2_ws
+colcon build --symlink-install
+source install/setup.bash
+```
+
+Record bags under `ros2_ws/bags/` or repository-root `bags/`. Write metrics
+under `results/`. Both directories are ignored by default because they are
+runtime artifacts.
+
+## Common Metrics
+
+Report only metrics that are actually produced by the run. Do not fill missing
+ground-truth metrics with placeholders.
+
+Core metrics:
+
+- Pose: latest position error, latest yaw error, position RMSE, yaw RMSE.
+- Object geometry: class-aware object count, true positives, false positives,
+  false negatives, mean/RMSE planar object error.
+- Height: mean/RMSE height-band error.
+- Semantics: precision, recall, F1.
+- Stability: repeated-observation spatial and height standard deviation.
+- Runtime behavior: semantic object rate, observation rate, output lag, fusion
+  sync count, `q_t`, and fusion time offset.
+- Resource metrics: CPU, memory, and wall time when collected by the run
+  wrapper or external profiler.
+
+## empty_room
+
+Purpose:
+
+- Validate Gazebo launch, robot spawn, sensor bridges, TF, RViz fixed frame,
+  and baseline scan visualization.
+- Confirm no semantic objects are created unless a detector is explicitly run.
+
+Run:
+
+```bash
+ros2 launch monolidar_25d_bringup full_sim.launch.py \
+  world:=empty_room detector_mode:=dummy use_sim_time:=true rviz:=true
+```
+
+Metrics:
+
+- Sensor topic availability and frame IDs.
+- TF availability from `map` to `laser_frame`, `imu_link`, and
+  `camera_optical_frame`.
+- Baseline mapper point/marker publication.
+- No crash and no unlabelled research claims from dummy detections.
+
+Acceptance criteria:
+
+- `/scan`, `/imu/data`, `/camera/image_raw`, `/camera/camera_info`, `/tf`, and
+  `/tf_static` publish.
+- RViz opens with `map` as fixed frame.
+- Pre-SLAM `map -> odom` transform is present when `slam_mode:=pre_slam`.
+
+## height_test
+
+Purpose:
+
+- Validate bbox/mask to LiDAR-sector fusion, robust range selection, height-band
+  generation, semantic memory, and height-aware rendering.
+- Compare oracle and color detector modes without feeding ground truth to
+  fusion, memory, or renderer nodes.
+
+Run oracle mode:
+
+```bash
+./scripts/run_height_test_oracle.sh
+```
+
+Run color mode:
+
+```bash
+./scripts/run_height_test_color.sh
+```
+
+Record:
+
+```bash
+./scripts/record_height_test.sh bags/height_test_oracle_01
+```
+
+Replay and evaluate:
+
+```bash
+./scripts/replay_and_eval.sh bags/height_test_oracle_01 results/height_test_eval.csv
+```
+
+Metrics:
+
+- Detection count by class.
+- Semantic observation acceptance/rejection counts through fusion diagnostics.
+- Object planar error and height-band error when evaluation GT is available.
+- Semantic precision, recall, and F1.
+- Repeated-observation spatial and height stability.
+- `/semantic_25d_markers` and `/semantic_25d_points` publication.
+
+Acceptance criteria:
+
+- Oracle run publishes `/detections`, `/semantic_observations`,
+  `/semantic_objects`, `/semantic_markers`, `/semantic_25d_markers`, and
+  `/semantic_25d_points`.
+- Color run publishes `/debug/color_detector_image` and camera-derived
+  `/detections`.
+- Evaluation writes a CSV; rows with missing GT remain explicit missing/NaN
+  values rather than invented results.
+
+## furniture_room
+
+Purpose:
+
+- Validate semantic memory association with multiple static object classes and
+  nearby surfaces.
+- Exercise class-specific association thresholds and renderer class sizing.
+
+Run:
+
+```bash
+ros2 launch monolidar_25d_bringup full_sim.launch.py \
+  world:=furniture_room detector_mode:=color use_sim_time:=true rviz:=true
+```
+
+Metrics:
+
+- Per-class object count.
+- Class-aware association success/failure from `/debug/semantic_association`.
+- Object stability under repeated observations.
+- Semantic precision/recall/F1 if evaluation GT is available.
+
+Acceptance criteria:
+
+- Static object memory persists for repeated observations.
+- Memory debug stats report updates without uncontrolled object duplication.
+- Renderer height bands remain bounded by room limits.
+
+## dynamic_room
+
+Purpose:
+
+- Validate explicit dynamic-class handling and memory decay behavior.
+- Keep dynamic-object experiments separate from static mapping claims.
+
+Run:
+
+```bash
+ros2 launch monolidar_25d_bringup full_sim.launch.py \
+  world:=dynamic_room detector_mode:=color use_sim_time:=true rviz:=true
+```
+
+Metrics:
+
+- Dynamic-class observation count.
+- Dynamic object memory lifetime and decay.
+- False persistence rate after dynamic object motion.
+- Runtime rates for semantic observations and objects.
+
+Acceptance criteria:
+
+- Dynamic classes are labelled as dynamic in observations/objects when detected.
+- Dynamic memories decay according to configured dynamic decay parameters.
+- Static and dynamic claims are reported separately.
+
+## stress_sync
+
+Purpose:
+
+- Stress detection-scan timing, yaw/deskew diagnostics, sector selection, and
+  synchronization gates in asymmetric close-range geometry.
+
+Run:
+
+```bash
+ros2 launch monolidar_25d_bringup full_sim.launch.py \
+  world:=stress_sync detector_mode:=color use_sim_time:=true rviz:=true
+```
+
+Ablation examples:
+
+```bash
+python3 scripts/ablation_runner.py \
+  --bag bags/stress_sync_color_01 \
+  --configs monolidar_25d_bringup/config/ablation
+```
+
+Metrics:
+
+- Fusion time offset and `q_t` statistics.
+- Accepted versus rejected detections from `/debug/semantic_fusion_sync`.
+- Range-sector valid beam ratio and selected beam count.
+- Pose and yaw errors when a SLAM/evaluation run supplies comparable data.
+
+Acceptance criteria:
+
+- Fusion rejects stale detections according to configured sync gates.
+- Debug topics make every rejection reason inspectable.
+- Ablation rows that require missing infrastructure are explicitly skipped.
+
+## Ablation Protocol
+
+Use the same recorded bag for every ablation in a set. The runner excludes
+recorded semantic output topics so each config recomputes the pipeline outputs.
+
+```bash
+source /opt/ros/jazzy/setup.bash
+cd /home/uki/codex_ws/2_5d
+python3 scripts/ablation_runner.py \
+  --bag bags/height_test_oracle_01 \
+  --configs monolidar_25d_bringup/config/ablation
+```
+
+Required report fields:
+
+- Config ID and config name.
+- Bag name and detector mode.
+- Whether recorded detections were reused or recomputed.
+- Metrics CSV path and status.
+- Skip reason for disabled or not-yet-implemented ablations.
+- Relevant parameters changed from the default config.
+
+Never compare an oracle detector result as if it were a real image detector
+result. Mark it as oracle-assisted geometry/fusion validation.

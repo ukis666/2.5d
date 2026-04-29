@@ -1,0 +1,137 @@
+# Architecture
+
+This repository implements a ROS 2 Jazzy validation harness and buildable
+vertical slices for the documented semantic 2.5D chain:
+
+```text
+S_2.5D =
+SpatialMemory(
+  CameraLiDARSectorFuse(
+    Det(I),
+    DF-SLAM_2D(YawDeskew_IMU(L)),
+    U
+  )
+)
+```
+
+The current default is pre-SLAM simulation. Gazebo odometry/TF and a temporary
+identity `map -> odom` transform are used only to keep the simulation and RViz
+flow runnable until the real LiDAR-IMU SLAM slice owns localization.
+
+## Mathematical Block To ROS 2 Node Mapping
+
+| Block | Current ROS 2 package/node | Inputs | Outputs | Status |
+| --- | --- | --- | --- | --- |
+| `YawDeskew_IMU(L)` | `monolidar_25d_slam/lidar_imu_slam_node` | `/scan`, `/imu/data`, `/tf` | `/odom`, `/map`, debug scan/IMU diagnostics | Buildable SLAM slice; not the default pre-SLAM mode. |
+| `DF-SLAM_2D(...)` | `monolidar_25d_slam/lidar_imu_slam_node` | deskewed scan state | `/map`, `map -> odom`, `/diagnostics` | Narrow implementation slice, not a final validated SLAM claim. |
+| `Det(I)` dummy | `monolidar_25d_perception/dummy_detector_node.py` | timer only | `/detections` | Smoke-test only. |
+| `Det(I)` color | `monolidar_25d_perception/color_surface_detector_node.py` | `/camera/image_raw`, `/camera/camera_info` | `/detections`, `/debug/color_detector_image` | Controlled simulation detector; image-only, not learned. |
+| `Det(I)` oracle | `monolidar_25d_perception/oracle_detector_node.py` | `/camera/camera_info`, TF, controlled-world object config | `/detections`, `/debug/oracle_detection_markers` | Simulation/debug only; opt-in. |
+| `CameraLiDARSectorFuse(...)` | `monolidar_25d_fusion/semantic_fusion_node` | `/detections`, `/scan`, `/camera/camera_info`, TF | `/semantic_observations`, fusion debug topics | Active vertical slice. |
+| `SpatialMemory(...)` | `monolidar_25d_memory/semantic_memory_node` | `/semantic_observations` | `/semantic_objects`, `/semantic_markers`, memory debug topics | Active vertical slice. |
+| Semantic 2.5D render | `monolidar_25d_memory/semantic_25d_renderer_node` | `/semantic_objects` | `/semantic_25d_markers`, `/semantic_25d_points` | Visualization/render slice using object height bands. |
+| Fixed-height baseline | `monolidar_25d_slam/scan_25d_mapper_node` | `/scan`, TF | `/map_25d_baseline_points`, `/map_25d_baseline_markers` | Baseline/debug only. |
+| Evaluation | `monolidar_25d_eval/evaluation_node` | semantic outputs, `/odom`, optional evaluation GT | `/metrics`, metrics CSV | Evaluation-only consumer of ground truth. |
+
+## Topic Contracts
+
+Sensor inputs:
+
+```text
+/scan                         sensor_msgs/msg/LaserScan              frame_id=laser_frame
+/imu/data                     sensor_msgs/msg/Imu                    frame_id=imu_link
+/camera/image_raw             sensor_msgs/msg/Image                  frame_id=camera_optical_frame
+/camera/camera_info           sensor_msgs/msg/CameraInfo             frame_id=camera_optical_frame
+/tf                           tf2_msgs/msg/TFMessage
+/tf_static                    tf2_msgs/msg/TFMessage
+```
+
+Semantic pipeline:
+
+```text
+/detections                   monolidar_25d_msgs/msg/Detection2DArray
+/semantic_observations        monolidar_25d_msgs/msg/SemanticObservation
+/semantic_objects             monolidar_25d_msgs/msg/SemanticObjectArray
+/semantic_markers             visualization_msgs/msg/MarkerArray
+```
+
+Geometry, mapping, and rendering:
+
+```text
+/map                          nav_msgs/msg/OccupancyGrid
+/odom                         nav_msgs/msg/Odometry
+/map_25d_baseline_points      sensor_msgs/msg/PointCloud2
+/map_25d_baseline_markers     visualization_msgs/msg/MarkerArray
+/semantic_25d_points          sensor_msgs/msg/PointCloud2
+/semantic_25d_markers         visualization_msgs/msg/MarkerArray
+```
+
+Debug and diagnostics:
+
+```text
+/debug/raw_scan_points
+/debug/deskewed_scan
+/debug/imu_yaw_prior
+/debug/scan_matching_cost
+/debug/hessian_condition
+/debug/selected_lidar_sector
+/debug/semantic_fusion_markers
+/debug/semantic_fusion_sync
+/debug/semantic_association
+/debug/semantic_memory_stats
+/debug/color_detector_image
+/debug/oracle_detection_markers
+/diagnostics
+```
+
+Evaluation-only topics and artifacts:
+
+```text
+/sim/ground_truth/robot       nav_msgs/msg/Odometry
+/sim/ground_truth/objects     monolidar_25d_msgs/msg/SemanticObjectArray
+/metrics                      diagnostic_msgs/msg/DiagnosticArray
+metrics CSV files             evaluation artifacts
+```
+
+Ground truth topics may be consumed only by `monolidar_25d_eval` or explicit
+oracle/debug detector modes. They must not feed SLAM, fusion, memory, or
+renderer nodes.
+
+## Frame Tree
+
+```text
+map
+ -> odom
+    -> base_footprint
+       -> base_link
+          -> laser_frame
+          -> imu_link
+          -> camera_link
+             -> camera_optical_frame
+```
+
+Pre-SLAM mode publishes a temporary identity `map -> odom` transform. Real SLAM
+mode must disable that static transform and publish `map -> odom` from the SLAM
+node.
+
+The camera optical frame is the projection frame. Any camera-LiDAR projection or
+bbox-sector computation must use `camera_optical_frame`, not `camera_link`.
+
+## Data Flow
+
+1. Gazebo publishes sensor streams and TF through `ros_gz_bridge`.
+2. A detector mode publishes `/detections`.
+3. `semantic_fusion_node` synchronizes detections with the latest scan and
+   camera intrinsics, converts bbox or mask pixels to horizontal and vertical
+   angles, selects a LiDAR sector, chooses robust range, and emits a
+   `SemanticObservation`.
+4. `semantic_memory_node` associates observations by class and spatial hash,
+   updates weighted object state, applies decay, and publishes semantic objects.
+5. `semantic_25d_renderer_node` renders semantic object footprints and height
+   bands to marker and point-cloud topics.
+6. `evaluation_node` optionally compares outputs with evaluation-only ground
+   truth and writes metrics CSV artifacts.
+
+The final semantic 2.5D output path is `/semantic_25d_markers` and
+`/semantic_25d_points`. The fixed-height `/map_25d_baseline_*` topics are kept
+only for debugging and baseline comparison.
