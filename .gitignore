@@ -3,40 +3,41 @@
 *.a
 *.bag
 bags/
+*.bin
+build/
 # C/C++
+*.ckpt
 .codex/logs/
 .codex/RESUME_FROM
+.codex/RESUME_FROM_FINAL
+datasets/
 *.db3
 .DS_Store
+*.engine
 # Experiment artifacts
-.venv_yolo/
-datasets/
+# Experiment/runtime artifacts
 frames.pdf
 frames_*.pdf
 .gazebo/
+# Gazebo / ROS runtime
+.idea/
+install/
+install_into_repo.sh
+# Local automation helper files
+# Local Codex automation/logs
+*.log
+log/
+# Logs
+*.mcap
 models/yolo/
-runs/
-*.bin
-*.ckpt
-*.engine
+.mypy_cache/
+*.o
 *.onnx
+# OS/editor
+*.out
 *.pb
 *.pt
 *.pth
-*.safetensors
-*.tflite
-*.weights
-# Gazebo / ROS runtime
-.idea/
-install_into_repo.sh
-# Local Codex automation/logs
-*.log
-# Logs
-*.mcap
-.mypy_cache/
-*.o
-# OS/editor
-*.out
 *.pyc
 __pycache__/
 *.pyd
@@ -47,15 +48,18 @@ README_AUTOMATION.md
 results/
 # ROS 2 build artifacts
 # ROS 2 / colcon
-build/
-install/
-log/
 ros2_ws/build/
 ros2_ws/install/
 ros2_ws/log/
 rosbag2_*/
 .ruff_cache/
+runs/
 # RViz generated
+*.safetensors
 *.so
+*.tflite
 *.tmp
+.venv_yolo/
 .vscode/
+*.weights
+# YOLO / model artifacts
