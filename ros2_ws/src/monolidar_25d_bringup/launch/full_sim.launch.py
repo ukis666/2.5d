@@ -13,6 +13,10 @@ def generate_launch_description():
     detector_mode = LaunchConfiguration("detector_mode")
     oracle_objects_config = LaunchConfiguration("oracle_objects_config")
     color_detector_config = LaunchConfiguration("color_detector_config")
+    yolo_detector_config = LaunchConfiguration("yolo_detector_config")
+    detector_classes_config = LaunchConfiguration("detector_classes_config")
+    semantic_fusion_config = LaunchConfiguration("semantic_fusion_config")
+    semantic_memory_config = LaunchConfiguration("semantic_memory_config")
     slam_mode = LaunchConfiguration("slam_mode")
     slam_config = LaunchConfiguration("slam_config")
     rviz = LaunchConfiguration("rviz")
@@ -45,6 +49,12 @@ def generate_launch_description():
     )
     default_slam_config = PathJoinSubstitution(
         [bringup_share, "config", "lidar_imu_slam.yaml"]
+    )
+    default_semantic_fusion_config = PathJoinSubstitution(
+        [bringup_share, "config", "semantic_fusion.yaml"]
+    )
+    default_semantic_memory_config = PathJoinSubstitution(
+        [bringup_share, "config", "semantic_memory.yaml"]
     )
     real_slam_mode = PythonExpression(
         ["'", slam_mode, "' in ['lidar_imu', 'real_slam']"]
@@ -81,7 +91,8 @@ def generate_launch_description():
                 "detector_mode",
                 default_value="dummy",
                 description=(
-                    "Detector mode for the semantic pipeline. Supported: dummy, color, oracle, none."
+                    "Detector mode for the semantic pipeline. Supported: dummy, color, "
+                    "oracle, yolo, yolo_surface, none."
                 ),
             ),
             DeclareLaunchArgument(
@@ -102,6 +113,38 @@ def generate_launch_description():
                 ),
             ),
             DeclareLaunchArgument(
+                "yolo_detector_config",
+                default_value=PathJoinSubstitution(
+                    [bringup_share, "config", "yolo_detector.yaml"]
+                ),
+                description=(
+                    "Runtime YOLO ONNX config for detector_mode:=yolo and "
+                    "detector_mode:=yolo_surface. The node consumes only "
+                    "/camera/image_raw and /camera/camera_info."
+                ),
+            ),
+            DeclareLaunchArgument(
+                "detector_classes_config",
+                default_value=PathJoinSubstitution(
+                    [bringup_share, "config", "detector_classes.yaml"]
+                ),
+                description=(
+                    "Canonical detector class taxonomy passed to detector modes."
+                ),
+            ),
+            DeclareLaunchArgument(
+                "semantic_fusion_config",
+                default_value=default_semantic_fusion_config,
+                description="Parameter YAML for semantic_fusion_node.",
+            ),
+            DeclareLaunchArgument(
+                "semantic_memory_config",
+                default_value=default_semantic_memory_config,
+                description=(
+                    "Parameter YAML for semantic_memory_node and semantic_25d_renderer_node."
+                ),
+            ),
+            DeclareLaunchArgument(
                 "slam_mode",
                 default_value="pre_slam",
                 description=(
@@ -112,7 +155,10 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 "slam_config",
                 default_value=default_slam_config,
-                description="Parameter YAML for slam_mode:=lidar_imu.",
+                description=(
+                    "Parameter YAML for slam_mode:=lidar_imu. Presets are installed "
+                    "under monolidar_25d_bringup/config/slam/."
+                ),
             ),
             DeclareLaunchArgument(
                 "rviz",
@@ -214,6 +260,10 @@ def generate_launch_description():
                     "world": world,
                     "oracle_objects_config": oracle_objects_config,
                     "color_detector_config": color_detector_config,
+                    "yolo_detector_config": yolo_detector_config,
+                    "detector_classes_config": detector_classes_config,
+                    "semantic_fusion_config": semantic_fusion_config,
+                    "semantic_memory_config": semantic_memory_config,
                 }.items(),
             ),
             IncludeLaunchDescription(
@@ -224,6 +274,7 @@ def generate_launch_description():
                     "start_semantic_renderer": PythonExpression(
                         ["'", detector_mode, "' != 'none'"]
                     ),
+                    "semantic_memory_config": semantic_memory_config,
                 }.items(),
             ),
             Node(

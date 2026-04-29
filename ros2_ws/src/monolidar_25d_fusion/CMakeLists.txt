@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.8)
 project(monolidar_25d_fusion)
 
 find_package(ament_cmake REQUIRED)
+find_package(diagnostic_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(monolidar_25d_msgs REQUIRED)
 find_package(rclcpp REQUIRED)
@@ -19,6 +20,7 @@ target_include_directories(semantic_fusion_node PUBLIC
 )
 ament_target_dependencies(
   semantic_fusion_node
+  diagnostic_msgs
   geometry_msgs
   monolidar_25d_msgs
   rclcpp

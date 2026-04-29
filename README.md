@@ -1,19 +1,14 @@
-# MonoLiDAR 2.5D ROS 2 Workspace
+# MonoLiDAR 2.5D
 
-ROS 2 Jazzy workspace for a semantic 2.5D indoor mapping system using one monocular camera,
-one IMU, and one 2D LiDAR similar to an RPLIDAR A1M8.
+## 1. Project Claim
 
-The scientific target is not dense 3D reconstruction. The target is a semantic 2.5D memory layer
-over a 2D SLAM map:
-
-```text
-LiDAR + IMU -> yaw de-skew, 2D pose, distance-field scan matching, occupancy grid
-Camera      -> semantic class, bbox/mask, horizontal angle, vertical angle
-Fusion      -> bbox/mask -> LiDAR sector -> robust range -> 2.5D observation
-Memory      -> spatial-hash semantic objects with p_M, z_min, z_max, confidence, covariance
-```
-
-Required final chain:
+This repository is a ROS 2 Jazzy workspace for a semantic 2.5D indoor mapping
+system using one monocular camera, one IMU, and one A1M8-style 2D LiDAR. The
+claim is intentionally narrow: LiDAR and IMU provide the planar range and
+localization backbone, the monocular camera provides semantic labels and image
+angles rather than metric depth, and camera-LiDAR sector fusion produces
+height-banded semantic observations stored in a spatial semantic memory over a
+2D map.
 
 ```text
 S_2.5D =
@@ -26,103 +21,87 @@ SpatialMemory(
 )
 ```
 
-## Current State
+## 2. What Is Claimed / What Is Not Claimed
 
-This repository is currently a working pre-SLAM simulation skeleton:
+Claimed in this repository:
 
-- Gazebo starts with the robot model and sensors.
-- RViz uses `map` as the fixed frame.
-- `/scan`, `/imu/data`, `/camera/image_raw`, and `/camera/camera_info` are bridged from Gazebo.
-- `full_sim.launch.py` publishes a temporary identity `map -> odom` static transform in pre-SLAM mode.
-- A dummy detector can publish synthetic smoke-test detections.
-- A simulation-only color detector can segment controlled-world colored surfaces from
-  `/camera/image_raw` and publish `/detections` without Gazebo ground truth.
-- An opt-in simulation-only oracle detector can project controlled-world object boxes to `/detections`
-  for isolating camera/LiDAR fusion geometry from image detector errors.
-- A fixed-height LiDAR extrusion mapper exists only as a baseline/debug visualization layer.
-- A semantic height-aware renderer consumes `/semantic_objects` and publishes camera-conditioned
-  variable-height 2.5D markers and points on `/semantic_25d_markers` and `/semantic_25d_points`.
+- A buildable ROS 2 Jazzy package layout for simulation-first semantic 2.5D
+  mapping experiments.
+- Gazebo/RViz workflows for monocular camera, IMU, 2D LiDAR, TF, semantic
+  fusion, spatial semantic memory, evaluation, ablation, and height-aware
+  rendering.
+- Explicit detector modes: `none`, `dummy`, `oracle`, `color`, `yolo`, and
+  `yolo_surface`.
+- A reproducible controlled-world workflow for `height_test` with oracle,
+  color, and optional YOLO detector modes.
+- Evaluation and ablation tooling that records missing or skipped metrics
+  instead of inventing success values.
 
-The fixed-height LiDAR extrusion is not the final method. Its outputs must stay clearly named as
-baseline/debug topics and must not be used as research evidence for semantic 2.5D mapping.
+Not claimed:
 
-## Workspace Layout
+- This is not dense 3D reconstruction and does not recover object meshes.
+- A monocular camera does not provide metric depth by itself.
+- A 2D LiDAR does not observe full 3D geometry.
+- Simulation, oracle-assisted, color-detector, synthetic-trained YOLO, and
+  real-detector results are separate result categories.
+- Oracle-assisted results use simulation/debug information and must be reported
+  as oracle-assisted.
+- A YOLO model trained only from Gazebo oracle labels is synthetic-trained and
+  is not evidence of real-world detector performance.
+- Real hardware performance has not been claimed by this repository unless a
+  separate hardware report states the exact sensors, calibration, bags, and
+  held-out evaluation used.
 
-The repository uses package boundaries that match the project documents:
+## 3. Sensor Setup And Frame Tree
+
+Input topic contracts:
 
 ```text
-ros2_ws/src/monolidar_25d_description   URDF/Xacro, meshes, sensor calibration/config
-ros2_ws/src/monolidar_25d_worlds        Gazebo worlds and models
-ros2_ws/src/monolidar_25d_msgs          custom detection, observation, object messages
-ros2_ws/src/monolidar_25d_slam          LiDAR-IMU SLAM and baseline geometry/debug mapping
-ros2_ws/src/monolidar_25d_perception    detector, dummy detector, future oracle detector
-ros2_ws/src/monolidar_25d_fusion        camera-LiDAR sector fusion
-ros2_ws/src/monolidar_25d_memory        semantic object memory and markers
-ros2_ws/src/monolidar_25d_eval          evaluation-only metrics and ground-truth consumers
-ros2_ws/src/monolidar_25d_bringup       launch files, bridge config, RViz config
+/scan                         sensor_msgs/msg/LaserScan       frame_id=laser_frame
+/imu/data                     sensor_msgs/msg/Imu             frame_id=imu_link
+/camera/image_raw             sensor_msgs/msg/Image           frame_id=camera_optical_frame
+/camera/camera_info           sensor_msgs/msg/CameraInfo      frame_id=camera_optical_frame
+/tf                           tf2_msgs/msg/TFMessage
+/tf_static                    tf2_msgs/msg/TFMessage
 ```
 
-## Modes
+Frame convention:
 
-Pre-SLAM mode is the current runnable mode. It uses Gazebo odometry/TF and a temporary static
-`map -> odom` transform so RViz and debug nodes have a stable fixed frame. Disable it when a real
-SLAM node owns `map -> odom`:
-
-```bash
-ros2 launch monolidar_25d_bringup full_sim.launch.py use_sim_time:=true pre_slam_static_map_tf:=false
+```text
+map
+ -> odom
+    -> base_footprint
+       -> base_link
+          -> laser_frame
+          -> imu_link
+          -> camera_link
+             -> camera_optical_frame
 ```
 
-Future real SLAM mode must provide `map -> odom`, `/map`, pose diagnostics, yaw de-skew
-diagnostics, and scan-matching diagnostics from `monolidar_25d_slam`.
+Projection and bbox-sector fusion use `camera_optical_frame`. `camera_link` and
+`camera_optical_frame` are not interchangeable.
 
-Detector modes must remain explicit:
+## 4. Package Map
 
-- `detector_mode:=dummy`: synthetic smoke-test detections only. Current default.
-- `detector_mode:=color`: simulation-only deterministic HSV/RGB color segmentation from
-  `/camera/image_raw` and `/camera/camera_info`. It publishes `/detections` plus
-  `/debug/color_detector_image`, does not consume Gazebo ground truth, and is not a final YOLO or
-  learned detector.
-- `detector_mode:=oracle`: opt-in simulation/debug detector that uses controlled-world object
-  descriptors, TF, and CameraInfo to publish `/detections` only. It is for geometry/fusion
-  validation and must not be used as a final image detector or final mapping claim.
-- `detector_mode:=none`: no detector node; fusion and memory remain idle until detections exist.
-- real/image detector: future camera-only detector. It must not consume Gazebo ground truth.
-
-Ground truth may be used only in `monolidar_25d_eval` or explicit oracle detector mode. The oracle
-publishes detections, not semantic observations or semantic objects; final SLAM, fusion, memory, and
-mapping nodes must not consume object ground truth directly.
-
-The color detector thresholds live in
-`ros2_ws/src/monolidar_25d_bringup/config/color_detector.yaml`. They are intended only for
-controlled simulation worlds with deliberately colored semantic surfaces and objects. The detector is
-useful for validating the image-driven camera/LiDAR fusion path without using oracle geometry.
-
-## Controlled Test Worlds
-
-Gazebo worlds live in `ros2_ws/src/monolidar_25d_worlds/worlds` and are installed with the
-`monolidar_25d_worlds` package. The launch argument `world:=...` accepts either an absolute world
-file path or one of these installed world names:
-
-- `empty_room`: four walls and floor for basic LiDAR, IMU, camera, and TF validation.
-- `height_test`: colored 0.5 m, 1.2 m, and 2.3 m blocks plus table and box objects for validating camera-conditioned `z_min` and `z_max`.
-- `furniture_room`: table, chair-like block, cabinet, and labeled door/wall surface for bbox-sector fusion and semantic memory tests.
-- `dynamic_room`: static clutter plus a simple person-like object driven by Gazebo's trajectory follower system for dynamic-object handling experiments.
-- `stress_sync`: compact asymmetric room with nearby colored obstacles for fast yaw, time gating, and future yaw de-skew stress tests.
-
-The semantic names and colors in these worlds are for controlled simulation, image segmentation
-debugging, and future oracle/evaluation tooling. They must not be consumed by final SLAM, fusion,
-memory, or mapping nodes.
-
-Example height validation launch:
-
-```bash
-source /opt/ros/jazzy/setup.bash
-cd /home/uki/codex_ws/2_5d/ros2_ws
-source install/setup.bash
-ros2 launch monolidar_25d_bringup full_sim.launch.py world:=height_test use_sim_time:=true rviz:=true
+```text
+monolidar_25d_description     URDF/Xacro, frames, sensor calibration files
+monolidar_25d_worlds          Gazebo worlds
+monolidar_25d_msgs            Detection, semantic observation, object messages
+monolidar_25d_slam            LiDAR-IMU SLAM slice and baseline/debug mapper
+monolidar_25d_perception      Dummy, oracle, color, YOLO, and aggregator nodes
+monolidar_25d_fusion          Camera detection to LiDAR-sector semantic fusion
+monolidar_25d_memory          Spatial-hash semantic memory and 2.5D renderer
+monolidar_25d_eval            Evaluation-only metrics and simulation GT tools
+monolidar_25d_bringup         Launch files, RViz, and runtime configs
 ```
 
-## Build
+Generated datasets, bags, YOLO weights, ONNX models, profiling output, and
+metrics artifacts are runtime artifacts and are ignored by git.
+
+## 5. Build Instructions
+
+Use ROS 2 Jazzy. Do not install Python dependencies into the global interpreter
+with `pip`; prefer ROS/Ubuntu packages or documented isolated environments.
 
 ```bash
 source /opt/ros/jazzy/setup.bash
@@ -131,362 +110,391 @@ colcon build --symlink-install
 source install/setup.bash
 ```
 
-For a clean rebuild:
+Optional dependency checks:
 
 ```bash
-source /opt/ros/jazzy/setup.bash
-cd /home/uki/codex_ws/2_5d/ros2_ws
-rm -rf build install log
-colcon build --symlink-install
-source install/setup.bash
+ros2 pkg list | grep -E 'ros_gz|rviz2'
+ros2 launch monolidar_25d_bringup full_sim.launch.py --show-args
 ```
 
-Do not use global `pip` installs for this workspace. Prefer ROS/Ubuntu packages through `rosdep`
-and `apt`; isolate and document any unavoidable Python dependency.
+## 6. Gazebo/RViz First-Run Instructions
 
-## Run Commands
-
-Launch the current full simulation and semantic smoke-test pipeline:
+Run the default pre-SLAM simulation:
 
 ```bash
 source /opt/ros/jazzy/setup.bash
 cd /home/uki/codex_ws/2_5d/ros2_ws
 source install/setup.bash
-ros2 launch monolidar_25d_bringup full_sim.launch.py use_sim_time:=true rviz:=true detector_mode:=dummy
+ros2 launch monolidar_25d_bringup full_sim.launch.py \
+  world:=empty_room detector_mode:=dummy use_sim_time:=true rviz:=true
 ```
 
-Useful launch arguments:
-
-```bash
-world:=empty_room
-world:=height_test
-world:=/absolute/path/to/world.world
-detector_mode:=dummy
-detector_mode:=color
-detector_mode:=oracle
-detector_mode:=none
-rviz:=true
-pre_slam_static_map_tf:=true
-```
-
-Run controlled height-test oracle detections:
+Reproduce the height-aware semantic pipeline in Gazebo/RViz:
 
 ```bash
 source /opt/ros/jazzy/setup.bash
 cd /home/uki/codex_ws/2_5d/ros2_ws
 source install/setup.bash
-ros2 launch monolidar_25d_bringup full_sim.launch.py world:=height_test detector_mode:=oracle use_sim_time:=true rviz:=true
+ros2 launch monolidar_25d_bringup full_sim.launch.py \
+  world:=height_test detector_mode:=oracle use_sim_time:=true rviz:=true
 ```
 
-Verify oracle detections:
+Equivalent helper scripts from the repository root:
+
+```bash
+./scripts/run_height_test_oracle.sh
+./scripts/run_height_test_color.sh
+```
+
+Useful first checks:
 
 ```bash
 ros2 topic echo /detections --once
+ros2 topic echo /semantic_observations --once
+ros2 topic echo /semantic_objects --once
+ros2 topic echo /semantic_25d_markers --once
 ```
 
-The oracle also publishes visible configured boxes on `/debug/oracle_detection_markers`. The built-in
-controlled-world object config for `height_test` lives in
-`monolidar_25d_perception/config/oracle_objects_height_test.json`.
+## 7. Controlled Worlds And What Each Validates
 
-## Dataset recording and offline replay
-
-Record reproducible experiment bags with the fixed topic contract in
-`bag_record.launch.py`. Start the simulation in one terminal:
-
-```bash
-source /opt/ros/jazzy/setup.bash
-cd /home/uki/codex_ws/2_5d/ros2_ws
-source install/setup.bash
-ros2 launch monolidar_25d_bringup full_sim.launch.py world:=height_test detector_mode:=oracle use_sim_time:=true rviz:=false
-```
-
-Then start recording in a second terminal:
-
-```bash
-source /opt/ros/jazzy/setup.bash
-cd /home/uki/codex_ws/2_5d/ros2_ws
-source install/setup.bash
-ros2 launch monolidar_25d_bringup bag_record.launch.py output:=bags/height_test_oracle_01
-```
-
-The helper script prints the same recording command and launches the height-test simulation:
-
-```bash
-/home/uki/codex_ws/2_5d/scripts/run_record_height_test.sh
-```
-
-The recorder subscribes to these reproducibility topics:
+Committed Gazebo worlds:
 
 ```text
-/clock
-/tf
-/tf_static
-/scan
-/imu/data
-/camera/image_raw
-/camera/camera_info
-/detections
-/semantic_observations
-/semantic_objects
-/semantic_markers
-/map_25d_baseline_points
-/map_25d_baseline_markers
-/semantic_25d_points
-/semantic_25d_markers
-/map
-/odom
-/diagnostics
-/sim/ground_truth/robot
-/sim/ground_truth/objects
+empty_room       Launch, bridges, TF, frame IDs, RViz fixed frame, baseline scan visualization
+height_test      LiDAR-sector fusion, robust range, height bands, memory, 2.5D renderer
+furniture_room   Multiple static object classes, nearby surfaces, association behavior
+dynamic_room     Dynamic-label handling, memory decay, non-persistent dynamic objects
+stress_sync      Detection/scan timing, stale detection rejection, yaw/deskew diagnostics
 ```
 
-The `/sim/ground_truth/*` topics are recorded only when an evaluation or oracle/debug publisher
-exists. They must remain evaluation/oracle-only inputs and must not feed SLAM, fusion, memory, or
-renderer nodes.
+`height_test` is the primary reproducibility world for this sprint. The planned
+`corridor_loop` world is not a committed runnable world in the current tree; do
+not cite results for it until the world and its evaluation descriptor exist.
 
-Inspect a completed bag:
+Run a headless controlled suite when Gazebo is available:
 
 ```bash
-ros2 bag info bags/height_test_oracle_01
+cd /home/uki/codex_ws/2_5d
+python3 scripts/run_gazebo_experiment_suite.py \
+  --worlds height_test \
+  --detectors oracle,color \
+  --slam-modes pre_slam \
+  --duration-sec 30 \
+  --rviz false \
+  --evaluate true
 ```
 
-Replay the bag with simulated time in one terminal:
+## 8. Detector Modes
+
+All detector modes publish the canonical topic consumed by fusion unless noted:
+
+```text
+/detections  monolidar_25d_msgs/msg/Detection2DArray
+```
+
+Mode meanings:
+
+- `none`: starts no detector. Use this for bag replay when `/detections` is
+  already recorded or when testing fusion without detections.
+- `dummy`: publishes synthetic smoke-test detections. It is only for ROS graph
+  checks and must not be used for reported results.
+- `oracle`: simulation/debug mode. It projects configured controlled-world
+  objects to detections and must be reported as oracle-assisted.
+- `color`: camera-only controlled-simulation detector using image colors. It
+  does not use Gazebo ground truth, but it is not a general real-world detector.
+- `yolo`: camera-only ONNX Runtime detector. It consumes `/camera/image_raw`
+  and `/camera/camera_info`; it must not subscribe to Gazebo ground truth,
+  semantic observations, semantic objects, or metrics.
+- `yolo_surface`: runs YOLO on `/detections/yolo`, image-only surface/color
+  detection on `/detections/surface`, and merges them through the detector
+  aggregator into `/detections`.
+
+Example runs:
 
 ```bash
-ros2 bag play <bag> --clock
+ros2 launch monolidar_25d_bringup full_sim.launch.py \
+  world:=height_test detector_mode:=oracle use_sim_time:=true rviz:=true
+
+ros2 launch monolidar_25d_bringup full_sim.launch.py \
+  world:=height_test detector_mode:=color use_sim_time:=true rviz:=true
+
+ros2 launch monolidar_25d_bringup full_sim.launch.py \
+  world:=height_test detector_mode:=yolo use_sim_time:=true rviz:=true
+
+ros2 launch monolidar_25d_bringup full_sim.launch.py \
+  world:=height_test detector_mode:=yolo_surface use_sim_time:=true rviz:=true
 ```
 
-For the height-test example:
+Mode-specific debug topics include `/debug/oracle_detection_markers`,
+`/debug/color_detector_image`, `/debug/yolo_stats`, and
+`/debug/detector_aggregator_stats`.
+
+## 9. Semantic Fusion And Memory Topics
+
+Fusion subscribes to `/detections`, `/scan`, `/camera/camera_info`, and TF. It
+maps bbox or mask pixels to image angles, selects a LiDAR sector, chooses a
+robust range, estimates a height band, and publishes:
+
+```text
+/semantic_observations        monolidar_25d_msgs/msg/SemanticObservation
+/debug/selected_lidar_sector
+/debug/semantic_fusion_markers
+/debug/semantic_fusion_sync
+/debug/semantic_fusion_rejections
+```
+
+Semantic memory subscribes to `/semantic_observations`, performs class-aware
+spatial-hash association and weighted updates, and publishes:
+
+```text
+/semantic_objects             monolidar_25d_msgs/msg/SemanticObjectArray
+/semantic_markers             visualization_msgs/msg/MarkerArray
+/debug/semantic_association
+/debug/semantic_memory_stats
+```
+
+Ground truth topics are forbidden inputs for fusion and memory. Dynamic classes
+may appear temporarily, but persistent dynamic-object claims must be evaluated
+with the explicit dynamic-object protocol.
+
+## 10. Height-Aware Renderer Outputs
+
+The semantic renderer consumes `/semantic_objects` and publishes the final
+semantic 2.5D visualization outputs:
+
+```text
+/semantic_25d_points          sensor_msgs/msg/PointCloud2
+/semantic_25d_markers         visualization_msgs/msg/MarkerArray
+```
+
+Start only the geometry/rendering slice:
+
+```bash
+ros2 launch monolidar_25d_bringup geometry_25d.launch.py \
+  use_sim_time:=true start_baseline_mapper:=false start_semantic_renderer:=true
+```
+
+The fixed-height mapper is a baseline/debug layer only:
+
+```text
+/map_25d_baseline_points      sensor_msgs/msg/PointCloud2
+/map_25d_baseline_markers     visualization_msgs/msg/MarkerArray
+```
+
+## 11. YOLO Dataset/Export/Inference Workflow
+
+Synthetic dataset export is offline tooling. Start a controlled Gazebo world
+with oracle detections:
 
 ```bash
 source /opt/ros/jazzy/setup.bash
 cd /home/uki/codex_ws/2_5d/ros2_ws
 source install/setup.bash
-ros2 bag play bags/height_test_oracle_01 --clock
+ros2 launch monolidar_25d_bringup full_sim.launch.py \
+  world:=height_test detector_mode:=oracle use_sim_time:=true rviz:=false
 ```
 
-Then launch the semantic pipeline against the replayed topics in another terminal:
+Attach the exporter from the repository root:
+
+```bash
+cd /home/uki/codex_ws/2_5d
+python3 scripts/export_yolo_dataset_from_gazebo.py \
+  --world height_test \
+  --output datasets/yolo_height_test_debug \
+  --frames 20 \
+  --rate 2 \
+  --detector-source oracle_projection \
+  --min-box-area 4 \
+  --train-val-split 0.8
+```
+
+The exported labels are synthetic simulation labels from controlled-world
+geometry/oracle projection. Report them as synthetic-trained if used for YOLO.
+
+Create the isolated YOLO environment:
+
+```bash
+cd /home/uki/codex_ws/2_5d
+bash tools/yolo/create_yolo_venv.sh
+```
+
+Train and export:
+
+```bash
+bash tools/yolo/train_yolo_sim.sh \
+  --data datasets/yolo_height_test_debug/data.yaml \
+  --model yolov8n.pt \
+  --epochs 50 \
+  --imgsz 640 \
+  --device cpu \
+  --project runs/yolo_2_5d
+
+bash tools/yolo/export_yolo_onnx.sh \
+  --model runs/yolo_2_5d/sim_finetune/weights/best.pt \
+  --output models/yolo/monolidar_yolo_sim.onnx \
+  --imgsz 640 \
+  --device cpu
+```
+
+Runtime YOLO config is installed from
+`monolidar_25d_bringup/config/yolo_detector.yaml`. If the ONNX model or
+`onnxruntime` is unavailable, the detector should fail explicitly and publish no
+fabricated detections.
+
+## 12. Rosbag Record/Replay Workflow
+
+Record a height-test oracle run:
+
+```bash
+cd /home/uki/codex_ws/2_5d
+./scripts/record_height_test.sh bags/height_test_oracle_01
+```
+
+Manual recorder after launching a simulation:
 
 ```bash
 source /opt/ros/jazzy/setup.bash
 cd /home/uki/codex_ws/2_5d/ros2_ws
 source install/setup.bash
-ros2 launch monolidar_25d_bringup semantic_pipeline.launch.py use_sim_time:=true detector_mode:=none
+ros2 launch monolidar_25d_bringup bag_record.launch.py \
+  output:=bags/height_test_oracle_01 storage:=mcap
 ```
 
-Use `detector_mode:=none` when consuming recorded `/detections`. For detector ablations, replay the
-same bag and launch the detector mode under test with `use_sim_time:=true`.
+Replay and recompute downstream semantic outputs:
 
-## Running ablation experiments
+```bash
+cd /home/uki/codex_ws/2_5d
+./scripts/replay_and_eval.sh bags/height_test_oracle_01 results/height_test_eval.csv
+```
 
-Run all defined semantic 2.5D ablation configs over the same bag without RViz:
+For manual replay, play the bag with clock in one terminal and run the semantic
+pipeline with `detector_mode:=none` in another terminal.
+
+## 13. Evaluation Workflow
+
+Evaluation is the only normal consumer of `/sim/ground_truth/*`. Start it with
+controlled-world object GT:
+
+```bash
+source /opt/ros/jazzy/setup.bash
+cd /home/uki/codex_ws/2_5d/ros2_ws
+source install/setup.bash
+ros2 launch monolidar_25d_bringup eval.launch.py \
+  use_sim_time:=true \
+  publish_sim_ground_truth:=true \
+  output_csv:=results/eval_metrics.csv
+```
+
+Evaluation outputs:
+
+```text
+/metrics
+results/*.csv
+```
+
+Report only metrics produced by the run. Missing ground truth, skipped YOLO
+models, or disabled ablations must remain missing, `nan`, or explicitly
+skipped.
+
+## 14. Ablation Workflow
+
+Ablations must replay the same bag for every row:
 
 ```bash
 source /opt/ros/jazzy/setup.bash
 cd /home/uki/codex_ws/2_5d
-python3 scripts/ablation_runner.py --bag bags/height_test_oracle_01 --configs monolidar_25d_bringup/config/ablation
+python3 scripts/ablation_runner.py \
+  --bag bags/height_test_oracle_01 \
+  --configs monolidar_25d_bringup/config/ablation
 ```
 
-Relative bag paths resolve under `ros2_ws/` when needed, so the command above uses
-`ros2_ws/bags/height_test_oracle_01` if `bags/height_test_oracle_01` is not present at the
-repository root. Results are written to:
+The A1-A18 matrix is documented in `docs/ablation_matrix.md`. Results are
+written under `results/ablation/<bag_name>/`. Rows that require unavailable
+models or not-yet-implemented evaluation paths are skipped with reasons.
 
-```text
-results/ablation/<bag_name>/<config_name>/metrics.csv
-results/ablation/<bag_name>/<config_name>/logs/
-results/ablation/<bag_name>/summary.csv
+## 15. SLAM Mode Distinction: pre_slam vs lidar_imu
+
+`slam_mode:=pre_slam` is the default simulation development mode. It preserves
+the existing Gazebo/RViz flow and may use Gazebo odometry/TF plus a temporary
+identity `map -> odom` transform for visualization. It is not a LiDAR-IMU SLAM
+performance claim.
+
+`slam_mode:=lidar_imu` starts the buildable SLAM slice. In this mode the SLAM
+node must own `map -> odom` and `odom -> base_footprint`, consume `/scan` and
+`/imu/data`, and expose scan/IMU/pose diagnostics. Disable the pre-SLAM static
+map transform:
+
+```bash
+ros2 launch monolidar_25d_bringup full_sim.launch.py \
+  world:=empty_room slam_mode:=lidar_imu \
+  pre_slam_static_map_tf:=false use_sim_time:=true rviz:=true
 ```
 
-Each config starts `ros2 bag play --clock`, the semantic pipeline with the config parameters, and
-the evaluation node with a config-specific metrics CSV. Recorded semantic outputs are excluded from
-playback so metrics come from the current run. Detector configs that start `oracle` or `color`
-detectors also exclude recorded `/detections`; other configs consume recorded `/detections`.
+Do not compare pre-SLAM Gazebo odometry results as if they were SLAM results.
 
-Current ablation files are in
-`ros2_ws/src/monolidar_25d_bringup/config/ablation`. Configs that depend on not-yet-implemented
-infrastructure are explicit skips in `summary.csv`; they write a skipped `metrics.csv` and do not
-fake result rows. At present, yaw-only de-skew (`A5`) waits for the IMU de-skew/SLAM slice, and
-direct-observation evaluation without semantic memory (`A8`) waits for a direct observation metrics
-path.
+## 16. Real Hardware Skeleton And Limitations
 
-Run controlled image-based color detections:
+The hardware launch is a conservative skeleton for Raspberry Pi 5, Camera
+Module 3, A1M8-style 2D LiDAR, and IMU bringup. It does not start fake sensor
+data or external driver packages by default:
 
 ```bash
 source /opt/ros/jazzy/setup.bash
 cd /home/uki/codex_ws/2_5d/ros2_ws
 source install/setup.bash
-ros2 launch monolidar_25d_bringup full_sim.launch.py world:=height_test detector_mode:=color use_sim_time:=true rviz:=true
+ros2 launch monolidar_25d_bringup real_robot.launch.py --show-args
 ```
 
-Launch only Gazebo and the clock bridge:
+Example skeleton launch:
 
 ```bash
-source /opt/ros/jazzy/setup.bash
-cd /home/uki/codex_ws/2_5d/ros2_ws
-source install/setup.bash
-ros2 launch monolidar_25d_bringup sim_world.launch.py use_sim_time:=true
+ros2 launch monolidar_25d_bringup real_robot.launch.py \
+  lidar_driver:=placeholder \
+  camera_driver:=placeholder \
+  imu_driver:=placeholder \
+  detector_mode:=none \
+  slam_mode:=lidar_imu \
+  use_sim_time:=false
 ```
 
-Spawn the robot and Gazebo sensor bridge after the world is running:
+Before reporting hardware results, verify sensor frame IDs, camera intrinsics,
+static extrinsics, timestamp offsets, LiDAR angle sign, IMU gyro-Z sign, driver
+rates, and held-out detector evaluation. See
+`docs/real_hardware_bringup.md`.
 
-```bash
-source /opt/ros/jazzy/setup.bash
-cd /home/uki/codex_ws/2_5d/ros2_ws
-source install/setup.bash
-ros2 launch monolidar_25d_bringup spawn_robot.launch.py use_sim_time:=true
-```
+## 17. Common Failures And Debugging
 
-Launch the optional geometry visualization layer while simulation is running. This starts the
-LiDAR-only fixed-height baseline mapper and the semantic height-aware renderer by default:
+- `Package not found`: build the workspace and source
+  `ros2_ws/install/setup.bash`.
+- Gazebo launch fails: verify ROS 2 Jazzy, `ros_gz_sim`, and `ros_gz_bridge`
+  are installed.
+- RViz fixed-frame errors: in pre-SLAM mode confirm
+  `pre_slam_static_map_tf:=true`; in SLAM mode confirm the SLAM node publishes
+  `map -> odom`.
+- No camera or LiDAR data: check `/camera/image_raw`, `/camera/camera_info`,
+  `/scan`, `/imu/data`, `/tf`, and `/tf_static`.
+- No detections: check `detector_mode`, detector config paths, CameraInfo, and
+  the selected detector debug topic.
+- YOLO does not start: check the ONNX path, class map order, and `onnxruntime`
+  availability without using global `pip`.
+- No semantic observations: inspect `/detections`, `/scan`,
+  `/camera/camera_info`, `/debug/selected_lidar_sector`, and
+  `/debug/semantic_fusion_sync`.
+- No semantic objects: confirm `/semantic_observations` is publishing and
+  `enable_memory:=true`.
+- No semantic 2.5D markers: confirm `/semantic_objects` exists and
+  `semantic_25d_renderer_node` is running.
+- Evaluation has empty GT metrics: confirm `eval.launch.py` was started with
+  `publish_sim_ground_truth:=true`; never replace missing GT metrics with dummy
+  values.
 
-```bash
-source /opt/ros/jazzy/setup.bash
-cd /home/uki/codex_ws/2_5d/ros2_ws
-source install/setup.bash
-ros2 launch monolidar_25d_bringup geometry_25d.launch.py use_sim_time:=true
-```
-
-Open RViz manually:
-
-```bash
-source /opt/ros/jazzy/setup.bash
-cd /home/uki/codex_ws/2_5d/ros2_ws
-source install/setup.bash
-ros2 run rviz2 rviz2 -d $(ros2 pkg prefix monolidar_25d_bringup)/share/monolidar_25d_bringup/rviz/semantic_25d.rviz --ros-args -p use_sim_time:=true
-```
-
-## Topic Contracts
-
-Input topics:
+The source-of-truth design references are in `docs/`:
 
 ```text
-/scan                 sensor_msgs/msg/LaserScan       frame_id=laser_frame
-/imu/data             sensor_msgs/msg/Imu             frame_id=imu_link
-/camera/image_raw     sensor_msgs/msg/Image           frame_id=camera_optical_frame
-/camera/camera_info   sensor_msgs/msg/CameraInfo      frame_id=camera_optical_frame
-/tf                   tf2_msgs/msg/TFMessage
-/tf_static            tf2_msgs/msg/TFMessage
+docs/mono_imu_a1m8_formula_recipe_v2.pdf
+docs/mono_imu_a1m8_algorithm_recipe.pdf
+docs/mono_imu_a1m8_ros2_gazebo_simulation_recipe.pdf
+docs/architecture.md
+docs/experiments.md
+docs/limitations.md
 ```
-
-Semantic pipeline topics:
-
-```text
-/detections              monolidar_25d_msgs/msg/Detection2DArray
-/semantic_observations   monolidar_25d_msgs/msg/SemanticObservation
-/semantic_objects        monolidar_25d_msgs/msg/SemanticObjectArray
-/semantic_markers        visualization_msgs/msg/MarkerArray
-/debug/oracle_detection_markers   visualization_msgs/msg/MarkerArray   oracle/debug only
-/debug/color_detector_image       sensor_msgs/msg/Image                 color-detector debug only
-```
-
-Baseline/debug topics:
-
-```text
-/map_25d_baseline_points    sensor_msgs/msg/PointCloud2
-/map_25d_baseline_markers   visualization_msgs/msg/MarkerArray
-```
-
-Camera-conditioned semantic 2.5D renderer topics:
-
-```text
-/semantic_25d_points     sensor_msgs/msg/PointCloud2
-/semantic_25d_markers    visualization_msgs/msg/MarkerArray
-```
-
-Evaluation-only topics and artifacts:
-
-```text
-/sim/ground_truth/robot     evaluation/oracle-only ground truth pose, message type TODO
-/sim/ground_truth/objects   evaluation/oracle-only ground truth object list, message type TODO
-/metrics                    evaluation metrics summary, message type TODO
-metrics CSV files           evaluation artifacts written by monolidar_25d_eval
-```
-
-Current custom message files are in `ros2_ws/src/monolidar_25d_msgs/msg`. If a message contract is
-changed, update the message definition, launch parameters, README, and AGENTS.md together.
-
-## Verify Runtime
-
-List topics:
-
-```bash
-source /opt/ros/jazzy/setup.bash
-cd /home/uki/codex_ws/2_5d/ros2_ws
-source install/setup.bash
-ros2 topic list | sort
-```
-
-Expected pre-SLAM topics include:
-
-```text
-/camera/camera_info
-/camera/image_raw
-/clock
-/detections
-/imu/data
-/scan
-/map_25d_baseline_markers
-/map_25d_baseline_points
-/semantic_25d_markers
-/semantic_25d_points
-/semantic_markers
-/semantic_objects
-/semantic_observations
-/tf
-/tf_static
-```
-
-Verify sensor frame IDs:
-
-```bash
-ros2 topic echo /scan --once --field header.frame_id
-ros2 topic echo /imu/data --once --field header.frame_id
-ros2 topic echo /camera/image_raw --once --field header.frame_id
-ros2 topic echo /camera/camera_info --once --field header.frame_id
-```
-
-Expected:
-
-```text
-laser_frame
-imu_link
-camera_optical_frame
-camera_optical_frame
-```
-
-Verify TF:
-
-```bash
-ros2 run tf2_ros tf2_echo map laser_frame
-ros2 run tf2_ros tf2_echo map imu_link
-ros2 run tf2_ros tf2_echo map camera_optical_frame
-```
-
-The intended pre-SLAM chain is:
-
-```text
-map -> odom -> base_footprint -> base_link -> laser_frame
-map -> odom -> base_footprint -> base_link -> imu_link
-map -> odom -> base_footprint -> base_link -> camera_link -> camera_optical_frame
-```
-
-`camera_link` and `camera_optical_frame` are not interchangeable. Projection and bbox-sector fusion
-must use the optical frame convention.
-
-## Development Rules
-
-Keep ROS 2 Jazzy compatibility and use `ament` package conventions. Prefer C++ for core ROS nodes.
-Python is acceptable for dummy/oracle detectors, evaluation scripts, and small tooling.
-
-Do not rewrite the whole repository to make a narrow change. Do not remove the existing working
-launch flow while adding new modules. Every sprint must end with:
-
-```bash
-source /opt/ros/jazzy/setup.bash
-cd /home/uki/codex_ws/2_5d/ros2_ws
-colcon build --symlink-install
-```
-
-Every scientific module must expose diagnostics or debug topics sufficient to inspect its failure
-modes. Placeholder outputs are allowed only for smoke tests and must be clearly named/documented.
-Do not report dummy outputs, oracle outputs, or placeholder metrics as final research results.

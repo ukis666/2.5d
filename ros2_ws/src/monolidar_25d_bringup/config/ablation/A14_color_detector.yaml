@@ -1,20 +1,20 @@
 ablation_runner:
   ros__parameters:
-    config_id: A4
-    config_name: A4_no_deskew
-    description: "Current raw LaserScan replay path; no LiDAR yaw de-skew is applied."
+    config_id: A14
+    config_name: A14_color_detector
+    description: "Simulation color detector from camera imagery only; not a learned real detector."
+    comparison_group: detector
     enabled: true
-    detector_mode: none
+    detector_mode: color
     enable_memory: true
-    exclude_recorded_detections: false
+    exclude_recorded_detections: true
+    exclude_recorded_odom: false
     world: height_test
-    deskew_mode: none
 
 semantic_fusion_node:
   ros__parameters:
     sector_mode: "bbox"
     range_selection_mode: "quantile"
     object_range_quantile: 0.20
-    other_range_quantile: 0.20
     surface_range_quantile: 0.50
     height_range_source: "camera_distance"

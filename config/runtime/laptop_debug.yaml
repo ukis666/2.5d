@@ -1,0 +1,65 @@
+# Low-compute laptop debug preset for Gazebo profiling.
+# Pass the relevant node sections through existing launch arguments, for example:
+# semantic_fusion_config, semantic_memory_config, yolo_detector_config, and slam_config.
+lidar_imu_slam_node:
+  ros__parameters:
+    occupancy_update_stride: 3
+    keyframe_translation_m: 0.25
+    keyframe_yaw_rad: 0.20
+    scan_match_stride: 4
+    scan_match_max_iterations: 4
+    max_occupancy_update_range_m: 7.0
+
+dummy_detector_node:
+  ros__parameters:
+    publish_rate_hz: 3.0
+
+color_surface_detector_node:
+  ros__parameters:
+    publish_debug_image: false
+    max_detections_per_class: 10
+
+yolo_detector_node:
+  ros__parameters:
+    input_width: 416
+    input_height: 416
+    max_detections: 50
+    publish_debug_image: false
+    publish_stats: true
+    device: cpu
+
+detector_aggregator_node:
+  ros__parameters:
+    publish_debug_stats: true
+    aggregation_delay_sec: 0.03
+
+semantic_fusion_node:
+  ros__parameters:
+    debug_publish: true
+    publish_rejection_diagnostics: true
+    tau_sync: 0.50
+    max_detection_age_s: 0.50
+    debug_marker_lifetime_s: 0.20
+
+semantic_memory_node:
+  ros__parameters:
+    marker_rate: 3.0
+    marker_publish_rate_hz: 3.0
+    debug_publish: true
+
+semantic_25d_renderer_node:
+  ros__parameters:
+    z_step_m: 0.12
+    surface_step_m: 0.12
+    max_points: 120000
+    publish_pointcloud: true
+    publish_markers: true
+
+scan_25d_mapper_node:
+  ros__parameters:
+    z_step_m: 0.24
+    beam_stride: 4
+    marker_beam_stride: 10
+    max_points: 160000
+    publish_pointcloud: true
+    publish_markers: true

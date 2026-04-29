@@ -1,0 +1,20 @@
+ablation_runner:
+  ros__parameters:
+    config_id: A11
+    config_name: A11_no_semantic_memory_direct_observations
+    description: "Direct semantic observations without spatial-hash memory."
+    comparison_group: memory
+    enabled: true
+    detector_mode: none
+    enable_memory: false
+    exclude_recorded_detections: false
+    exclude_recorded_odom: false
+    output_mode: direct_observations
+    requires_direct_observation_mode: true
+    world: height_test
+
+semantic_fusion_node:
+  ros__parameters:
+    sector_mode: "bbox"
+    range_selection_mode: "quantile"
+    height_range_source: "camera_distance"

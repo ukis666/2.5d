@@ -1,0 +1,34 @@
+lidar_imu_slam_node:
+  ros__parameters:
+    scan_topic: /scan
+    imu_topic: /imu/data
+    odom_topic: /odom
+    map_topic: /map
+
+    map_frame_id: map
+    odom_frame_id: odom
+    base_frame_id: base_link
+    tracking_frame_id: base_footprint
+    publish_map_to_odom_tf: true
+    publish_odom_to_base_tf: true
+
+    enable_deskew: true
+    deskew_mode: yaw_only_imu
+    scan_time_fallback_s: 0.10
+    min_imu_samples_per_scan: 2
+
+    map_resolution_m: 0.06
+    map_size_x_m: 16.0
+    map_size_y_m: 16.0
+    occupancy_update_stride: 2
+    max_occupancy_update_range_m: 9.0
+    keyframe_translation_m: 0.15
+    keyframe_yaw_rad: 0.12
+    keyframe_min_valid_points: 40
+
+    scan_match_stride: 3
+    scan_match_max_iterations: 5
+    scan_match_min_points: 35
+    scan_match_huber_delta_m: 0.18
+    max_hessian_condition: 1500000.0
+    min_valid_beam_ratio: 0.18

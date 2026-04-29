@@ -1,12 +1,14 @@
 ablation_runner:
   ros__parameters:
-    config_id: A7
-    config_name: A7_height_d_c
-    description: "Height band uses camera-object planar distance d_C with the camera/LiDAR offset."
+    config_id: A5
+    config_name: A5_no_temporal_gating
+    description: "Temporal association gates are relaxed so q_t is effectively one."
+    comparison_group: temporal_gating
     enabled: true
     detector_mode: none
     enable_memory: true
     exclude_recorded_detections: false
+    exclude_recorded_odom: false
     world: height_test
 
 semantic_fusion_node:
@@ -17,3 +19,7 @@ semantic_fusion_node:
     other_range_quantile: 0.20
     surface_range_quantile: 0.50
     height_range_source: "camera_distance"
+    tau_sync: 1000000.0
+    max_detection_age_s: -1.0
+    sigma_t: 1000000.0
+    artificial_detection_delay_s: 0.0

@@ -1,0 +1,21 @@
+ablation_runner:
+  ros__parameters:
+    config_id: A1
+    config_name: A1_center_beam_only
+    description: "Detection center pixel selects one LiDAR beam; no bbox sector aggregation."
+    comparison_group: range_selection
+    enabled: true
+    detector_mode: none
+    enable_memory: true
+    exclude_recorded_detections: false
+    exclude_recorded_odom: false
+    world: height_test
+
+semantic_fusion_node:
+  ros__parameters:
+    sector_mode: "center_beam"
+    range_selection_mode: "center_beam"
+    object_range_quantile: 0.20
+    other_range_quantile: 0.20
+    surface_range_quantile: 0.50
+    height_range_source: "camera_distance"

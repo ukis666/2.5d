@@ -35,6 +35,7 @@ def start_oracle_detector(context, *args, **kwargs):
     detections_topic = LaunchConfiguration("detections_topic")
     camera_info_topic = LaunchConfiguration("camera_info_topic")
     debug_marker_topic = LaunchConfiguration("debug_marker_topic")
+    detector_classes_config = LaunchConfiguration("detector_classes_config")
 
     return [
         Node(
@@ -50,6 +51,7 @@ def start_oracle_detector(context, *args, **kwargs):
                     "map_frame_id": "map",
                     "camera_optical_frame_id": "camera_optical_frame",
                     "debug_marker_topic": debug_marker_topic,
+                    "class_taxonomy_path": detector_classes_config,
                 }
             ],
             output="screen",
@@ -92,6 +94,15 @@ def generate_launch_description():
                 "debug_marker_topic",
                 default_value="/debug/oracle_detection_markers",
                 description="Image-independent debug marker boxes for visible oracle detections.",
+            ),
+            DeclareLaunchArgument(
+                "detector_classes_config",
+                default_value=os.path.join(
+                    get_package_share_directory("monolidar_25d_bringup"),
+                    "config",
+                    "detector_classes.yaml",
+                ),
+                description="Canonical detector class taxonomy used to normalize /detections.",
             ),
             OpaqueFunction(function=start_oracle_detector),
         ]

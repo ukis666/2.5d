@@ -1,12 +1,14 @@
 ablation_runner:
   ros__parameters:
     config_id: A6
-    config_name: A6_height_rho_hat
-    description: "Height band uses selected LiDAR range rho_hat directly instead of camera-object distance d_C."
+    config_name: A6_temporal_gating_qt
+    description: "Temporal gate and q_t confidence term use the documented sync window."
+    comparison_group: temporal_gating
     enabled: true
     detector_mode: none
     enable_memory: true
     exclude_recorded_detections: false
+    exclude_recorded_odom: false
     world: height_test
 
 semantic_fusion_node:
@@ -16,4 +18,8 @@ semantic_fusion_node:
     object_range_quantile: 0.20
     other_range_quantile: 0.20
     surface_range_quantile: 0.50
-    height_range_source: "rho_hat"
+    height_range_source: "camera_distance"
+    tau_sync: 0.50
+    max_detection_age_s: 0.50
+    sigma_t: 0.20
+    artificial_detection_delay_s: 0.0

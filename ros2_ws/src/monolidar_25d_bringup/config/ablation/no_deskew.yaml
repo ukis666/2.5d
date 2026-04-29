@@ -1,0 +1,23 @@
+ablation_runner:
+  ros__parameters:
+    config_id: stress_no_deskew
+    config_name: no_deskew
+    description: "Stress-sync run with LiDAR-IMU SLAM active and yaw de-skew disabled."
+    enabled: true
+    detector_mode: color
+    enable_memory: true
+    enable_slam: true
+    exclude_recorded_detections: true
+    exclude_recorded_odom: true
+    world: stress_sync
+
+lidar_imu_slam_node:
+  ros__parameters:
+    enable_deskew: false
+    deskew_mode: none
+
+semantic_fusion_node:
+  ros__parameters:
+    artificial_detection_delay_s: 0.0
+    sigma_t: 0.20
+    tau_sync: 0.50

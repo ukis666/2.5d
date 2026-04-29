@@ -221,6 +221,12 @@ private:
     stats_topic_ =
       declare_parameter<std::string>("semantic_memory_stats_topic", "/debug/semantic_memory_stats");
     frame_id_ = declare_parameter<std::string>("frame_id", "map");
+    dynamic_marker_namespace_ =
+      declare_parameter<std::string>("dynamic_marker_namespace", "semantic_memory_dynamic");
+    dynamic_marker_namespace_ = trimCopy(dynamic_marker_namespace_);
+    if (dynamic_marker_namespace_.empty()) {
+      dynamic_marker_namespace_ = "semantic_memory_dynamic";
+    }
 
     tau_c_default_m_ = positiveParameter("tau_C_default", 0.75, 0.05);
     tau_m_ = positiveParameter("tau_M", 3.0, 0.05);
@@ -237,16 +243,18 @@ private:
     room_height_margin_m_ = nonNegativeParameter("H_room_margin", 0.15);
     covariance_floor_m2_ = positiveParameter("covariance_floor_m2", 0.0025, 1.0e-6);
     debug_publish_ = declare_parameter<bool>("debug_publish", true);
+    dynamic_never_persistent_ = declare_parameter<bool>("dynamic_never_persistent", true);
 
     dynamic_classes_ = toClassSet(
       declare_parameter<std::vector<std::string>>(
-        "dynamic_classes", {"dynamic_person", "person"}));
+        "dynamic_classes", {"person", "dynamic_person", "moving_object"}));
 
     const auto per_class_tau_entries = declare_parameter<std::vector<std::string>>(
       "per_class_tau_C",
       {
         "wall:1.20", "low_wall:0.90", "table:0.85", "chair:0.75", "box:0.70",
-        "synthetic_box:0.70", "person:0.80", "dynamic_person:0.80"});
+        "synthetic_box:0.70", "person:0.80", "dynamic_person:0.80",
+        "moving_object:0.80"});
     parsePerClassTau(per_class_tau_entries);
 
     if (lambda_dynamic_ < lambda_static_) {
@@ -580,7 +588,8 @@ private:
     memory_object.weight = std::min(w_max_, memory_object.weight + weight_observation);
     memory_object.dynamic = memory_object.dynamic || observation.dynamic;
     memory_object.object.dynamic = memory_object.dynamic;
-    memory_object.object.persistent = !memory_object.dynamic && memory_object.weight > w_persist_;
+    memory_object.object.persistent =
+      canBecomePersistent(memory_object) && memory_object.weight > w_persist_;
     memory_object.object.confidence = static_cast<float>(memory_object.weight);
     memory_object.object.weight = static_cast<float>(memory_object.weight);
     memory_object.object.covariance_xy =
@@ -668,7 +677,7 @@ private:
 
       memory_object.object.confidence = static_cast<float>(memory_object.weight);
       memory_object.object.weight = static_cast<float>(memory_object.weight);
-      if (memory_object.dynamic) {
+      if (!canBecomePersistent(memory_object)) {
         memory_object.object.persistent = false;
       } else if (memory_object.weight > w_persist_) {
         memory_object.object.persistent = true;
@@ -748,6 +757,11 @@ private:
     return lowerCopy(trimCopy(value));
   }
 
+  bool canBecomePersistent(const MemoryObject & memory_object) const
+  {
+    return !(dynamic_never_persistent_ && memory_object.dynamic);
+  }
+
   void publishObjectsAndMarkers(const rclcpp::Time & stamp)
   {
     auto object_array = monolidar_25d_msgs::msg::SemanticObjectArray();
@@ -783,12 +797,13 @@ private:
     const double z_mid = z_min + 0.5 * height;
     const auto state_ns = object.dynamic ? std::string("dynamic") :
       (object.persistent ? std::string("persistent") : std::string("candidate"));
+    const auto ns_prefix = object.dynamic ? dynamic_marker_namespace_ : std::string("semantic_memory");
     const float normalized_weight = static_cast<float>(
       std::clamp(static_cast<double>(object.weight) / std::max(w_persist_, kEpsilon), 0.2, 1.0));
 
     auto center = visualization_msgs::msg::Marker();
     center.header = header;
-    center.ns = "semantic_memory_center_" + state_ns;
+    center.ns = ns_prefix + "_center_" + state_ns;
     center.id = static_cast<int>(id * 10U);
     center.type = object.dynamic ? visualization_msgs::msg::Marker::CUBE :
       visualization_msgs::msg::Marker::SPHERE;
@@ -808,7 +823,7 @@ private:
 
     auto line = visualization_msgs::msg::Marker();
     line.header = header;
-    line.ns = "semantic_memory_height_line_" + state_ns;
+    line.ns = ns_prefix + "_height_line_" + state_ns;
     line.id = static_cast<int>(id * 10U + 1U);
     line.type = visualization_msgs::msg::Marker::LINE_LIST;
     line.action = visualization_msgs::msg::Marker::ADD;
@@ -828,7 +843,7 @@ private:
 
     auto band = visualization_msgs::msg::Marker();
     band.header = header;
-    band.ns = "semantic_memory_height_band_" + state_ns;
+    band.ns = ns_prefix + "_height_band_" + state_ns;
     band.id = static_cast<int>(id * 10U + 2U);
     band.type = visualization_msgs::msg::Marker::CUBE;
     band.action = visualization_msgs::msg::Marker::ADD;
@@ -848,7 +863,7 @@ private:
 
     auto text = visualization_msgs::msg::Marker();
     text.header = header;
-    text.ns = "semantic_memory_label_" + state_ns;
+    text.ns = ns_prefix + "_label_" + state_ns;
     text.id = static_cast<int>(id * 10U + 3U);
     text.type = visualization_msgs::msg::Marker::TEXT_VIEW_FACING;
     text.action = visualization_msgs::msg::Marker::ADD;
@@ -950,7 +965,9 @@ private:
       stream << " d_E=" << association.euclidean << " d_M=" << association.mahalanobis;
     }
     stream << " persistent=" << (memory_object.object.persistent ? "true" : "false")
-           << " dynamic=" << (memory_object.object.dynamic ? "true" : "false");
+           << " dynamic=" << (memory_object.object.dynamic ? "true" : "false")
+           << " dynamic_never_persistent="
+           << (dynamic_never_persistent_ ? "true" : "false");
     return stream.str();
   }
 
@@ -961,7 +978,9 @@ private:
     }
 
     std::size_t persistent_count = 0;
+    std::size_t persistent_static_count = 0;
     std::size_t dynamic_count = 0;
+    std::size_t dynamic_persistent_violation_count = 0;
     double total_weight = 0.0;
     for (const auto & [id, memory_object] : objects_) {
       (void)id;
@@ -970,6 +989,11 @@ private:
       }
       if (memory_object.object.dynamic) {
         ++dynamic_count;
+        if (memory_object.object.persistent) {
+          ++dynamic_persistent_violation_count;
+        }
+      } else if (memory_object.object.persistent) {
+        ++persistent_static_count;
       }
       total_weight += memory_object.weight;
     }
@@ -977,8 +1001,14 @@ private:
     auto msg = std_msgs::msg::String();
     std::ostringstream stream;
     stream << "objects=" << objects_.size() << " persistent=" << persistent_count
-           << " dynamic=" << dynamic_count << " hash_cells=" << spatial_hash_.size()
-           << " total_weight=" << std::fixed << std::setprecision(3) << total_weight;
+           << " persistent_static_count=" << persistent_static_count
+           << " dynamic=" << dynamic_count
+           << " dynamic_persistent_violation_count=" << dynamic_persistent_violation_count
+           << " dynamic_never_persistent=" << (dynamic_never_persistent_ ? "true" : "false")
+           << " lambda_static=" << std::fixed << std::setprecision(3) << lambda_static_
+           << " lambda_dynamic=" << lambda_dynamic_
+           << " hash_cells=" << spatial_hash_.size()
+           << " total_weight=" << total_weight;
     msg.data = stream.str();
     stats_pub_->publish(msg);
   }
@@ -989,6 +1019,7 @@ private:
   std::string association_topic_;
   std::string stats_topic_;
   std::string frame_id_;
+  std::string dynamic_marker_namespace_;
 
   double tau_c_default_m_{0.75};
   double tau_m_{3.0};
@@ -1003,6 +1034,7 @@ private:
   double room_height_margin_m_{0.15};
   double covariance_floor_m2_{0.0025};
   bool debug_publish_{true};
+  bool dynamic_never_persistent_{true};
   std::uint32_t next_object_id_{1};
 
   std::unordered_map<std::string, double> per_class_tau_c_m_;

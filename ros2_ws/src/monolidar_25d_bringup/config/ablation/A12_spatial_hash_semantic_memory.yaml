@@ -1,0 +1,28 @@
+ablation_runner:
+  ros__parameters:
+    config_id: A12
+    config_name: A12_spatial_hash_semantic_memory
+    description: "Spatial-hash semantic memory with weighted updates and decay."
+    comparison_group: memory
+    enabled: true
+    detector_mode: none
+    enable_memory: true
+    exclude_recorded_detections: false
+    exclude_recorded_odom: false
+    world: height_test
+
+semantic_fusion_node:
+  ros__parameters:
+    sector_mode: "bbox"
+    range_selection_mode: "quantile"
+    object_range_quantile: 0.20
+    other_range_quantile: 0.20
+    surface_range_quantile: 0.50
+    height_range_source: "camera_distance"
+
+semantic_memory_node:
+  ros__parameters:
+    tau_M: 3.0
+    tau_memory_insert: 0.20
+    lambda_static: 0.005
+    lambda_dynamic: 0.5

@@ -16,6 +16,7 @@ lidar_imu_slam_node:
     base_frame_id: base_link
     tracking_frame_id: base_footprint
     publish_map_to_odom_tf: true
+    publish_odom_to_base_tf: true
     tf_timeout_s: 0.05
 
     # Skeleton defaults: good enough for empty-room debugging, intentionally
@@ -24,8 +25,11 @@ lidar_imu_slam_node:
     imu_buffer_capacity: 2000
     gyro_bias_static_sample_count: 80
     gyro_bias_static_abs_threshold_radps: 0.05
+    imu_clock_reset_threshold_s: 1.0
     min_imu_samples_per_scan: 2
     scan_time_fallback_s: 0.10
+    enable_deskew: true
+    deskew_mode: yaw_only_imu
 
     map_resolution_m: 0.08
     map_size_x_m: 12.0
@@ -40,6 +44,7 @@ lidar_imu_slam_node:
     max_occupancy_update_range_m: 8.0
     keyframe_translation_m: 0.20
     keyframe_yaw_rad: 0.17
+    keyframe_min_valid_points: 30
 
     scan_match_stride: 4
     scan_match_max_iterations: 4

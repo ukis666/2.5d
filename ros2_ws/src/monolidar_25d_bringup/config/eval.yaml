@@ -6,6 +6,7 @@ evaluation_node:
     ground_truth_robot_topic: /sim/ground_truth/robot
     ground_truth_objects_topic: /sim/ground_truth/objects
     metrics_topic: /metrics
+    fusion_sync_debug_topic: /debug/semantic_fusion_sync
 
     # Matching is class-aware and greedy by minimum planar distance.
     tau_gt_match: 0.75

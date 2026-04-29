@@ -27,6 +27,8 @@ from visualization_msgs.msg import Marker, MarkerArray
 
 import tf2_ros
 
+from class_normalization import ClassNormalizer
+
 
 Vector3 = Tuple[float, float, float]
 Matrix3 = Tuple[Tuple[float, float, float], Tuple[float, float, float], Tuple[float, float, float]]
@@ -152,6 +154,7 @@ class OracleDetectorNode(Node):
         self.declare_parameter("fallback_fy_px", 554.256)
         self.declare_parameter("fallback_cx_px", 319.5)
         self.declare_parameter("fallback_cy_px", 239.5)
+        self.declare_parameter("class_taxonomy_path", "")
 
         self.detections_topic = self.get_parameter("detections_topic").value
         self.camera_info_topic = self.get_parameter("camera_info_topic").value
@@ -164,6 +167,10 @@ class OracleDetectorNode(Node):
         self.tf_timeout = float(self.get_parameter("tf_timeout_s").value)
         self.publish_debug_markers = bool(self.get_parameter("publish_debug_markers").value)
         self.debug_marker_lifetime_s = float(self.get_parameter("debug_marker_lifetime_s").value)
+        self.class_taxonomy_path = self.get_parameter("class_taxonomy_path").value
+        self.class_normalizer = ClassNormalizer.from_yaml(
+            self.class_taxonomy_path, self.get_logger()
+        )
 
         config_path = self.get_parameter("object_config_path").value
         self.objects = self.load_objects(config_path)
@@ -219,7 +226,7 @@ class OracleDetectorNode(Node):
         objects: List[OracleObject] = []
         for index, item in enumerate(data.get("objects", [])):
             try:
-                class_name = str(item["class_name"])
+                class_name = self.class_normalizer.normalize(str(item["class_name"]))
                 size_xyz = tuple(float(v) for v in item["size_xyz"])
                 pose_in_map = tuple(float(v) for v in item["pose_in_map"])
                 dynamic = bool(item.get("dynamic", False))

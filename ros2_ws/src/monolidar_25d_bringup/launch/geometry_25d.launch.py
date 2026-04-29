@@ -18,7 +18,8 @@ def generate_launch_description():
     beam_stride = LaunchConfiguration("beam_stride")
     marker_beam_stride = LaunchConfiguration("marker_beam_stride")
     max_points = LaunchConfiguration("max_points")
-    semantic_memory_config = PathJoinSubstitution(
+    semantic_memory_config = LaunchConfiguration("semantic_memory_config")
+    default_semantic_memory_config = PathJoinSubstitution(
         [FindPackageShare("monolidar_25d_bringup"), "config", "semantic_memory.yaml"]
     )
 
@@ -41,6 +42,11 @@ def generate_launch_description():
         DeclareLaunchArgument("beam_stride", default_value="3"),
         DeclareLaunchArgument("marker_beam_stride", default_value="8"),
         DeclareLaunchArgument("max_points", default_value="250000"),
+        DeclareLaunchArgument(
+            "semantic_memory_config",
+            default_value=default_semantic_memory_config,
+            description="Parameter YAML for semantic_25d_renderer_node.",
+        ),
 
         Node(
             package="monolidar_25d_slam",

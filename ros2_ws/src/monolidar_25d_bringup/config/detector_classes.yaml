@@ -1,0 +1,125 @@
+# Canonical detector class contract for all /detections publishers.
+#
+# Detectors must publish canonical class_id and class_label values. Aliases are
+# accepted only inside detector implementations before publishing.
+# height_prior_m entries are soft fallbacks for future detector-specific logic;
+# they must not be used to fabricate semantic observation heights.
+detector_class_contract:
+  version: 1
+  unknown_class: unknown_object
+  classes:
+    - canonical_class: wall
+      detector_aliases: [wall, walls, vertical_wall, blue_surface]
+      semantic_fusion_policy: surface
+      memory_policy: static
+      default_footprint_xy: [0.22, 0.85]
+      height_prior_m:
+        min: 0.0
+        max: 2.4
+        usage: soft_fallback_only
+
+    - canonical_class: low_wall
+      detector_aliases: [low_wall, short_wall, half_wall, red_low_wall]
+      semantic_fusion_policy: ground_contact
+      memory_policy: static
+      default_footprint_xy: [0.22, 0.80]
+      height_prior_m:
+        min: 0.25
+        max: 0.70
+        usage: soft_fallback_only
+
+    - canonical_class: table
+      detector_aliases: [table, desk, yellow_table]
+      semantic_fusion_policy: ground_contact
+      memory_policy: static
+      default_footprint_xy: [0.90, 0.60]
+      height_prior_m:
+        min: 0.60
+        max: 0.90
+        usage: soft_fallback_only
+
+    - canonical_class: box
+      detector_aliases: [box, crate, carton, synthetic_box, magenta_box_or_cabinet]
+      semantic_fusion_policy: ground_contact
+      memory_policy: static
+      default_footprint_xy: [0.55, 0.55]
+      height_prior_m:
+        min: 0.20
+        max: 0.80
+        usage: soft_fallback_only
+
+    - canonical_class: cabinet
+      detector_aliases: [cabinet, cupboard, locker]
+      semantic_fusion_policy: ground_contact
+      memory_policy: static
+      default_footprint_xy: [0.80, 0.50]
+      height_prior_m:
+        min: 0.60
+        max: 2.20
+        usage: soft_fallback_only
+
+    - canonical_class: door
+      detector_aliases: [door, doorway, panel_door]
+      semantic_fusion_policy: surface
+      memory_policy: static
+      default_footprint_xy: [0.10, 0.90]
+      height_prior_m:
+        min: 1.80
+        max: 2.20
+        usage: soft_fallback_only
+
+    - canonical_class: chair
+      detector_aliases: [chair, seat, green_chair_or_surface]
+      semantic_fusion_policy: ground_contact
+      memory_policy: static
+      default_footprint_xy: [0.45, 0.45]
+      height_prior_m:
+        min: 0.40
+        max: 1.20
+        usage: soft_fallback_only
+
+    - canonical_class: sofa
+      detector_aliases: [sofa, couch]
+      semantic_fusion_policy: ground_contact
+      memory_policy: static
+      default_footprint_xy: [1.10, 0.70]
+      height_prior_m:
+        min: 0.45
+        max: 1.10
+        usage: soft_fallback_only
+
+    - canonical_class: person
+      detector_aliases: [person, human, pedestrian]
+      semantic_fusion_policy: dynamic
+      memory_policy: dynamic
+      default_footprint_xy: [0.45, 0.45]
+      height_prior_m:
+        min: 1.20
+        max: 2.00
+        usage: soft_fallback_only
+
+    - canonical_class: dynamic_person
+      detector_aliases: [dynamic_person, moving_person, tracked_person]
+      semantic_fusion_policy: dynamic
+      memory_policy: dynamic
+      default_footprint_xy: [0.45, 0.45]
+      height_prior_m:
+        min: 1.20
+        max: 2.00
+        usage: soft_fallback_only
+
+    - canonical_class: moving_object
+      detector_aliases: [moving_object, dynamic_object, mobile_object, movable_object]
+      semantic_fusion_policy: dynamic
+      memory_policy: dynamic
+      default_footprint_xy: [0.45, 0.45]
+      height_prior_m:
+        min: 0.20
+        max: 2.00
+        usage: soft_fallback_only
+
+    - canonical_class: unknown_object
+      detector_aliases: [unknown, unknown_object, object, generic_object]
+      semantic_fusion_policy: general
+      memory_policy: static
+      default_footprint_xy: [0.35, 0.35]

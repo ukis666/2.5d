@@ -1,17 +1,23 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <exception>
 #include <limits>
 #include <memory>
 #include <sstream>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
 
 #include "builtin_interfaces/msg/duration.hpp"
+#include "diagnostic_msgs/msg/diagnostic_array.hpp"
+#include "diagnostic_msgs/msg/diagnostic_status.hpp"
+#include "diagnostic_msgs/msg/key_value.hpp"
 #include "geometry_msgs/msg/point.hpp"
 #include "geometry_msgs/msg/point_stamped.hpp"
 #include "monolidar_25d_fusion/sector_fusion_utils.hpp"
@@ -41,9 +47,31 @@ std::string lowerCopy(std::string value)
   return value;
 }
 
+std::string trimCopy(const std::string & value)
+{
+  const auto begin = std::find_if_not(value.begin(), value.end(), [](unsigned char c) {
+    return std::isspace(c) != 0;
+  });
+  const auto end = std::find_if_not(value.rbegin(), value.rend(), [](unsigned char c) {
+    return std::isspace(c) != 0;
+  }).base();
+  if (begin >= end) {
+    return "";
+  }
+  return std::string(begin, end);
+}
+
 bool stampIsZero(const builtin_interfaces::msg::Time & stamp)
 {
   return stamp.sec == 0 && stamp.nanosec == 0;
+}
+
+builtin_interfaces::msg::Time timeFromNanoseconds(std::int64_t nanoseconds)
+{
+  auto stamp = builtin_interfaces::msg::Time();
+  stamp.sec = static_cast<std::int32_t>(nanoseconds / 1000000000LL);
+  stamp.nanosec = static_cast<std::uint32_t>(nanoseconds % 1000000000LL);
+  return stamp;
 }
 
 builtin_interfaces::msg::Duration durationFromSeconds(double seconds)
@@ -63,6 +91,31 @@ geometry_msgs::msg::Point point(double x, double y, double z)
   p.y = y;
   p.z = z;
   return p;
+}
+
+diagnostic_msgs::msg::KeyValue keyValue(const std::string & key, const std::string & value)
+{
+  diagnostic_msgs::msg::KeyValue kv;
+  kv.key = key;
+  kv.value = value;
+  return kv;
+}
+
+diagnostic_msgs::msg::KeyValue keyValue(const std::string & key, double value)
+{
+  std::ostringstream out;
+  out << value;
+  return keyValue(key, out.str());
+}
+
+diagnostic_msgs::msg::KeyValue keyValue(const std::string & key, std::size_t value)
+{
+  return keyValue(key, std::to_string(value));
+}
+
+diagnostic_msgs::msg::KeyValue keyValue(const std::string & key, bool value)
+{
+  return keyValue(key, std::string(value ? "true" : "false"));
 }
 }  // namespace
 
@@ -95,6 +148,10 @@ public:
       create_publisher<visualization_msgs::msg::MarkerArray>(selected_sector_topic_, 10);
     debug_markers_pub_ =
       create_publisher<visualization_msgs::msg::MarkerArray>(semantic_debug_topic_, 10);
+    sync_debug_pub_ =
+      create_publisher<diagnostic_msgs::msg::DiagnosticArray>(sync_debug_topic_, 10);
+    rejection_debug_pub_ =
+      create_publisher<diagnostic_msgs::msg::DiagnosticArray>(rejection_debug_topic_, 10);
 
     RCLCPP_INFO(
       get_logger(),
@@ -109,6 +166,12 @@ public:
       theta_c_rad_, theta_l_rad_, camera_horizontal_sign_, beta_c_rad_, beta_b_rad_,
       camera_height_m_, camera_center_base_xy_[0], camera_center_base_xy_[1], room_height_m_,
       sector_mode_.c_str(), range_selection_mode_.c_str(), height_range_source_.c_str());
+    RCLCPP_INFO(
+      get_logger(),
+      "Fusion sync gate: tau_sync=%.3fs max_detection_age=%.3fs sigma_t=%.3fs "
+      "artificial_detection_delay=%.3fs debug=%s rejections=%s",
+      max_abs_time_offset_s_, max_detection_age_s_, sigma_time_s_,
+      artificial_detection_delay_s_, sync_debug_topic_.c_str(), rejection_debug_topic_.c_str());
   }
 
 private:
@@ -166,6 +229,15 @@ private:
     double g_final{0.0};
   };
 
+  struct SmoothedWindow
+  {
+    double u_left{0.0};
+    double u_right{0.0};
+    double v_top{0.0};
+    double v_bottom{0.0};
+    bool initialized{false};
+  };
+
   void loadParameters()
   {
     detections_topic_ = declare_parameter<std::string>("detections_topic", "/detections");
@@ -177,6 +249,10 @@ private:
       declare_parameter<std::string>("selected_lidar_sector_topic", "/debug/selected_lidar_sector");
     semantic_debug_topic_ = declare_parameter<std::string>(
       "semantic_fusion_markers_topic", "/debug/semantic_fusion_markers");
+    sync_debug_topic_ =
+      declare_parameter<std::string>("sync_debug_topic", "/debug/semantic_fusion_sync");
+    rejection_debug_topic_ = declare_parameter<std::string>(
+      "rejection_diagnostics_topic", "/debug/semantic_fusion_rejections");
     map_frame_id_ = declare_parameter<std::string>("map_frame_id", "map");
     base_frame_id_ = declare_parameter<std::string>("base_frame_id", "base_link");
     semantic_output_frame_id_ =
@@ -222,13 +298,64 @@ private:
 
     detection_confidence_min_ = declare_parameter<double>("detection_confidence_min", 0.20);
     detection_confidence_min_ = declare_parameter<double>("tau_det", detection_confidence_min_);
+    const std::vector<std::string> default_tau_det_by_class = {
+      "wall:0.20", "low_wall:0.20", "table:0.20", "box:0.20", "cabinet:0.20",
+      "door:0.20", "chair:0.20", "sofa:0.20", "person:0.25",
+      "dynamic_person:0.25", "moving_object:0.25", "unknown_object:0.30",
+      "synthetic_box:0.20"};
+    tau_det_by_class_ = parseClassDoubleMap(
+      "tau_det_by_class",
+      declare_parameter<std::vector<std::string>>(
+        "tau_det_by_class", default_tau_det_by_class));
+
     bbox_area_min_px_ = declare_parameter<int>("bbox_area_min_px", 64);
     bbox_area_min_px_ = declare_parameter<int>("tau_area_min", bbox_area_min_px_);
-    max_bbox_angular_width_rad_ = declare_parameter<double>("max_bbox_angular_width_rad", 1.20);
+    const std::vector<std::string> default_tau_area_min_by_class = {
+      "wall:64", "low_wall:64", "table:64", "box:64", "cabinet:64",
+      "door:64", "chair:64", "sofa:64", "person:96", "dynamic_person:96",
+      "moving_object:96", "unknown_object:128", "synthetic_box:64"};
+    tau_area_min_by_class_ = parseClassDoubleMap(
+      "tau_area_min_by_class",
+      declare_parameter<std::vector<std::string>>(
+        "tau_area_min_by_class", default_tau_area_min_by_class));
+
+    max_bbox_aspect_ratio_ = declare_parameter<double>("max_bbox_aspect_ratio", 0.0);
+    const std::vector<std::string> default_max_aspect_by_class = {
+      "wall:30.0", "low_wall:12.0", "table:12.0", "box:8.0", "cabinet:10.0",
+      "door:12.0", "chair:8.0", "sofa:12.0", "person:8.0", "dynamic_person:8.0",
+      "moving_object:8.0", "unknown_object:6.0", "synthetic_box:8.0"};
+    max_bbox_aspect_ratio_by_class_ = parseClassDoubleMap(
+      "max_bbox_aspect_ratio_by_class",
+      declare_parameter<std::vector<std::string>>(
+        "max_bbox_aspect_ratio_by_class", default_max_aspect_by_class));
+
+    max_sector_width_rad_ = declare_parameter<double>("max_sector_width_rad", 1.20);
+    max_sector_width_rad_ = declare_parameter<double>(
+      "max_bbox_angular_width_rad", max_sector_width_rad_);
     min_valid_beam_ratio_ = declare_parameter<double>("min_valid_beam_ratio", 0.10);
     min_valid_beam_ratio_ = declare_parameter<double>("tau_valid_ratio", min_valid_beam_ratio_);
     max_abs_time_offset_s_ = declare_parameter<double>("max_abs_time_offset_s", 0.50);
     max_abs_time_offset_s_ = declare_parameter<double>("tau_sync", max_abs_time_offset_s_);
+    max_abs_time_offset_s_ = std::max(0.0, max_abs_time_offset_s_);
+    max_detection_age_s_ = declare_parameter<double>("max_detection_age_s", max_abs_time_offset_s_);
+    artificial_detection_delay_s_ =
+      declare_parameter<double>("artificial_detection_delay_s", 0.0);
+    artificial_detection_delay_s_ = std::max(0.0, artificial_detection_delay_s_);
+    enable_temporal_bbox_smoothing_ =
+      declare_parameter<bool>("enable_temporal_bbox_smoothing", false);
+    bbox_smoothing_alpha_ = fusion::clampDouble(
+      declare_parameter<double>("bbox_smoothing_alpha", 0.60), 0.0, 1.0);
+    enable_class_confidence_prior_ =
+      declare_parameter<bool>("enable_class_confidence_prior", false);
+    class_confidence_prior_by_class_ = parseClassDoubleMap(
+      "class_confidence_prior_by_class",
+      declare_parameter<std::vector<std::string>>(
+        "class_confidence_prior_by_class",
+        {"wall:1.0", "low_wall:1.0", "table:1.0", "box:1.0", "cabinet:1.0",
+          "door:1.0", "chair:1.0", "sofa:1.0", "person:1.0", "dynamic_person:1.0",
+          "moving_object:1.0", "unknown_object:1.0", "synthetic_box:1.0"}));
+    publish_rejection_diagnostics_ =
+      declare_parameter<bool>("publish_rejection_diagnostics", true);
 
     object_range_quantile_ = declare_parameter<double>("object_range_quantile", 0.20);
     other_range_quantile_ = declare_parameter<double>("other_range_quantile", 0.20);
@@ -239,8 +366,12 @@ private:
         get_logger(), "Unsupported sector_mode='%s'; using bbox", sector_mode_.c_str());
       sector_mode_ = "bbox";
     }
-    range_selection_mode_ = declare_parameter<std::string>("range_selection_mode", "quantile");
-    if (range_selection_mode_ != "quantile" && range_selection_mode_ != "cluster") {
+    range_selection_mode_ =
+      lowerCopy(declare_parameter<std::string>("range_selection_mode", "quantile"));
+    if (
+      range_selection_mode_ != "quantile" && range_selection_mode_ != "cluster" &&
+      range_selection_mode_ != "min" && range_selection_mode_ != "center_beam")
+    {
       RCLCPP_WARN(
         get_logger(), "Unsupported range_selection_mode='%s'; using quantile",
         range_selection_mode_.c_str());
@@ -274,6 +405,7 @@ private:
     sigma_alpha_score_rad_ = declare_parameter<double>("sigma_alpha_score", sigma_alpha_score_rad_);
     sigma_time_s_ = declare_parameter<double>("time_offset_sigma_s", 0.20);
     sigma_time_s_ = declare_parameter<double>("sigma_t", sigma_time_s_);
+    sigma_time_s_ = std::max(1.0e-6, sigma_time_s_);
     map_sigma_m_ = declare_parameter<double>("map_sigma_m", 2.0);
     min_final_confidence_ = declare_parameter<double>("min_final_confidence", 0.05);
     min_final_confidence_ = declare_parameter<double>("tau_g", min_final_confidence_);
@@ -284,16 +416,18 @@ private:
 
     object_classes_ = toClassSet(
       declare_parameter<std::vector<std::string>>(
-        "object_classes", {"synthetic_box", "person", "chair", "table", "box"}));
+        "object_classes",
+        {"synthetic_box", "person", "dynamic_person", "moving_object", "chair", "table", "box"}));
     surface_classes_ = toClassSet(
       declare_parameter<std::vector<std::string>>(
         "surface_classes", {"wall", "floor", "ceiling", "surface"}));
     ground_contact_classes_ = toClassSet(
       declare_parameter<std::vector<std::string>>(
-        "ground_contact_classes", {"synthetic_box", "person", "chair", "table", "box"}));
+        "ground_contact_classes",
+        {"synthetic_box", "person", "dynamic_person", "moving_object", "chair", "table", "box"}));
     dynamic_classes_ = toClassSet(
       declare_parameter<std::vector<std::string>>(
-        "dynamic_classes", {"dynamic_person", "person"}));
+        "dynamic_classes", {"person", "dynamic_person", "moving_object"}));
   }
 
   std::array<double, 3> vector3Parameter(
@@ -307,6 +441,51 @@ private:
       return default_value;
     }
     return {values[0], values[1], values[2]};
+  }
+
+  std::unordered_map<std::string, double> parseClassDoubleMap(
+    const std::string & parameter_name, const std::vector<std::string> & entries)
+  {
+    std::unordered_map<std::string, double> result;
+    for (const auto & entry : entries) {
+      const auto separator = entry.find_first_of(":=");
+      if (separator == std::string::npos) {
+        RCLCPP_WARN(
+          get_logger(), "Ignoring malformed %s entry '%s'; expected class:value",
+          parameter_name.c_str(), entry.c_str());
+        continue;
+      }
+
+      const auto key = lowerCopy(trimCopy(entry.substr(0, separator)));
+      const auto value_text = trimCopy(entry.substr(separator + 1U));
+      if (key.empty() || value_text.empty()) {
+        RCLCPP_WARN(
+          get_logger(), "Ignoring malformed %s entry '%s'; empty class or value",
+          parameter_name.c_str(), entry.c_str());
+        continue;
+      }
+
+      try {
+        result[key] = std::stod(value_text);
+      } catch (const std::exception & ex) {
+        RCLCPP_WARN(
+          get_logger(), "Ignoring malformed %s entry '%s': %s",
+          parameter_name.c_str(), entry.c_str(), ex.what());
+      }
+    }
+    return result;
+  }
+
+  double classDoubleValue(
+    const std::unordered_map<std::string, double> & values,
+    const std::string & class_key,
+    double fallback) const
+  {
+    const auto it = values.find(class_key);
+    if (it != values.end()) {
+      return it->second;
+    }
+    return fallback;
   }
 
   std::unordered_set<std::string> toClassSet(const std::vector<std::string> & values) const
@@ -412,24 +591,55 @@ private:
     const monolidar_25d_msgs::msg::Detection2D & detection,
     const std_msgs::msg::Header & array_header)
   {
+    const auto process_start = std::chrono::steady_clock::now();
+    const auto elapsed_ms = [process_start]() {
+      return std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - process_start).count();
+    };
+    const auto class_key = classKey(detection);
+    const double confidence_prior = classConfidencePrior(class_key);
+    const double effective_detector_confidence = fusion::clampDouble(
+      static_cast<double>(detection.confidence) * confidence_prior, 0.0, 1.0);
     const auto detection_stamp = chooseDetectionStamp(detection, array_header);
-    const double time_offset_s = computeTimeOffsetSeconds(detection_stamp, *latest_scan_);
+    const double raw_time_offset_s = computeTimeOffsetSeconds(detection_stamp, *latest_scan_);
+    const double time_offset_s = raw_time_offset_s - artificial_detection_delay_s_;
+    const double q_t = computeTemporalQuality(time_offset_s);
+
+    auto reject = [&](const std::string & code, const std::string & detail,
+                      double final_confidence = 0.0, std::size_t sector_size = 0U,
+                      double valid_ratio = std::numeric_limits<double>::quiet_NaN()) {
+      rejectDetection(
+        detection, detection_stamp, raw_time_offset_s, time_offset_s, q_t, final_confidence,
+        code, detail, sector_size, valid_ratio, elapsed_ms());
+    };
+
+    if (max_detection_age_s_ >= 0.0 && -raw_time_offset_s > max_detection_age_s_) {
+      std::ostringstream reason;
+      reason << "detection age " << -raw_time_offset_s << "s exceeds max_detection_age_s="
+             << max_detection_age_s_;
+      reject("stale_detection", reason.str());
+      return;
+    }
     if (std::abs(time_offset_s) > max_abs_time_offset_s_) {
       std::ostringstream reason;
       reason << "sync offset " << time_offset_s << "s exceeds tau_sync="
-             << max_abs_time_offset_s_;
-      logReject(detection, reason.str());
+             << max_abs_time_offset_s_ << " q_t=" << q_t
+             << " artificial_delay=" << artificial_detection_delay_s_;
+      reject("stale_detection", reason.str());
       return;
     }
 
     DetectionWindow window;
+    std::string reject_code;
     std::string reject_reason;
-    if (!preprocessDetection(detection, window, reject_reason)) {
-      logReject(detection, reject_reason);
+    if (!preprocessDetection(
+        detection, class_key, effective_detector_confidence, confidence_prior, window,
+        reject_code, reject_reason))
+    {
+      reject(reject_code, reject_reason);
       return;
     }
 
-    const auto class_key = classKey(detection);
     const bool is_surface = classIn(class_key, surface_classes_);
     const bool is_ground_contact = classIn(class_key, ground_contact_classes_);
     const bool is_object = classIn(class_key, object_classes_) || is_ground_contact;
@@ -437,23 +647,23 @@ private:
 
     const auto sector = detectionToSector(window);
     if (sector.indices.empty()) {
-      logReject(detection, "empty LiDAR sector");
+      reject("empty_sector", "empty LiDAR sector");
       return;
     }
-    if (sector.angular_width > max_bbox_angular_width_rad_ && !is_surface) {
+    if (max_sector_width_rad_ > 0.0 && sector.angular_width > max_sector_width_rad_ && !is_surface) {
       std::ostringstream reason;
       reason << "bbox angular width " << sector.angular_width
-             << " exceeds non-surface limit " << max_bbox_angular_width_rad_;
-      logReject(detection, reason.str());
+             << " exceeds non-surface max_sector_width_rad=" << max_sector_width_rad_;
+      reject("invalid_bbox", reason.str(), 0.0, sector.indices.size());
       return;
     }
 
     RangeStats range_stats;
-    if (!extractRangeStats(sector, is_object, is_surface, range_stats, reject_reason)) {
+    if (!extractRangeStats(sector, is_object, is_surface, range_stats, reject_code, reject_reason)) {
       std::ostringstream reason;
       reason << reject_reason << " sector_size=" << sector.indices.size()
              << " valid_ratio=" << range_stats.valid_ratio;
-      logReject(detection, reason.str());
+      reject(reject_code, reason.str(), 0.0, sector.indices.size(), range_stats.valid_ratio);
       return;
     }
 
@@ -468,25 +678,39 @@ private:
     double z_min = 0.0;
     double z_max = 0.0;
     computeHeightBand(window, height_distance, is_surface, is_ground_contact, z_min, z_max);
+    if (!std::isfinite(z_min) || !std::isfinite(z_max) || z_min > z_max) {
+      std::ostringstream reason;
+      reason << "invalid height band z_min=" << z_min << " z_max=" << z_max
+             << " height_distance=" << height_distance;
+      reject(
+        "invalid_height", reason.str(), 0.0, sector.indices.size(), range_stats.valid_ratio);
+      return;
+    }
 
     auto map_point = geometry_msgs::msg::PointStamped();
     if (!transformBaseToMap(base_point, detection_stamp, map_point)) {
-      logReject(detection, "map/base_link TF unavailable");
+      reject("tf_failure", "map/base_link TF unavailable", 0.0, sector.indices.size(),
+        range_stats.valid_ratio);
       return;
     }
 
     const auto covariance = computePlanarCovariance(range_stats, sector.angular_width);
     const double height_covariance = std::max(0.01, (z_max - z_min) * (z_max - z_min) / 12.0);
     const auto confidence_scores = computeFinalConfidence(
-      detection.confidence, range_stats.valid_ratio, range_stats.mad_range, sector.angular_width,
-      time_offset_s, covariance.trace());
+      effective_detector_confidence, range_stats.valid_ratio, range_stats.mad_range,
+      sector.angular_width, time_offset_s, covariance.trace());
 
     if (confidence_scores.g_final < min_final_confidence_) {
       std::ostringstream reason;
       reason << "g_final=" << confidence_scores.g_final << " below tau_g="
              << min_final_confidence_ << " q_rho=" << confidence_scores.q_rho
-             << " q_alpha=" << confidence_scores.q_alpha << " q_t=" << confidence_scores.q_t;
-      logReject(detection, reason.str());
+             << " q_alpha=" << confidence_scores.q_alpha << " q_t=" << confidence_scores.q_t
+             << " detector_confidence=" << detection.confidence
+             << " effective_detector_confidence=" << effective_detector_confidence
+             << " class_prior=" << confidence_prior;
+      reject(
+        "low_confidence", reason.str(), confidence_scores.g_final, sector.indices.size(),
+        range_stats.valid_ratio);
       return;
     }
 
@@ -519,6 +743,10 @@ private:
     observations_pub_->publish(observation);
     ++accepted_count_;
 
+    publishSyncDebug(
+      detection, detection_stamp, raw_time_offset_s, time_offset_s, confidence_scores.q_t,
+      confidence_scores.g_final, "accepted", "", "", sector.indices.size(),
+      range_stats.valid_ratio, elapsed_ms());
     logAccepted(
       class_key, sector, range_stats, d_c, z_min, z_max, time_offset_s, confidence_scores,
       observation.header.frame_id);
@@ -541,16 +769,38 @@ private:
     return now();
   }
 
+  double classConfidencePrior(const std::string & class_key) const
+  {
+    if (!enable_class_confidence_prior_) {
+      return 1.0;
+    }
+    return fusion::clampDouble(
+      classDoubleValue(class_confidence_prior_by_class_, class_key, 1.0), 0.0, 1.0);
+  }
+
   bool preprocessDetection(
     const monolidar_25d_msgs::msg::Detection2D & detection,
+    const std::string & class_key,
+    double effective_detector_confidence,
+    double confidence_prior,
     DetectionWindow & window,
-    std::string & reject_reason) const
+    std::string & reject_code,
+    std::string & reject_reason)
   {
-    if (detection.confidence < detection_confidence_min_) {
-      reject_reason = "detector confidence below tau_det";
+    const double tau_det =
+      classDoubleValue(tau_det_by_class_, class_key, detection_confidence_min_);
+    if (effective_detector_confidence < tau_det) {
+      reject_code = "low_score";
+      std::ostringstream reason;
+      reason << "detector confidence below tau_det for class=" << class_key
+             << " raw_confidence=" << detection.confidence
+             << " effective_confidence=" << effective_detector_confidence
+             << " class_prior=" << confidence_prior << " tau_det=" << tau_det;
+      reject_reason = reason.str();
       return false;
     }
     if (detection.bbox_width == 0U || detection.bbox_height == 0U) {
+      reject_code = "invalid_bbox";
       reject_reason = "empty bbox";
       return false;
     }
@@ -571,14 +821,8 @@ private:
       static_cast<int>(std::min<std::uint64_t>(raw_v2, int_max)), 0, image_height_ - 1);
 
     if (u1 >= u2 || v1 >= v2) {
+      reject_code = "invalid_bbox";
       reject_reason = "invalid bbox after image-boundary clamp";
-      return false;
-    }
-
-    const auto area = static_cast<std::int64_t>(u2 - u1 + 1) *
-      static_cast<std::int64_t>(v2 - v1 + 1);
-    if (area < static_cast<std::int64_t>(bbox_area_min_px_)) {
-      reject_reason = "bbox area below tau_area_min";
       return false;
     }
 
@@ -618,12 +862,85 @@ private:
       }
     }
 
+    if (enable_temporal_bbox_smoothing_) {
+      applyTemporalBboxSmoothing(class_key, window);
+    }
+
+    const auto width = window.u_right - window.u_left + 1;
+    const auto height = window.v_bottom - window.v_top + 1;
+    if (width <= 1 || height <= 1) {
+      reject_code = "invalid_bbox";
+      reject_reason = "invalid bbox after mask/smoothing";
+      return false;
+    }
+
+    const auto area = static_cast<std::int64_t>(width) * static_cast<std::int64_t>(height);
+    const double tau_area =
+      classDoubleValue(tau_area_min_by_class_, class_key, static_cast<double>(bbox_area_min_px_));
+    if (static_cast<double>(area) < tau_area) {
+      reject_code = "small_area";
+      std::ostringstream reason;
+      reason << "bbox area " << area << " below tau_area_min for class=" << class_key
+             << " threshold=" << tau_area;
+      reject_reason = reason.str();
+      return false;
+    }
+
+    const double aspect_ratio = std::max(
+      static_cast<double>(width) / static_cast<double>(height),
+      static_cast<double>(height) / static_cast<double>(width));
+    const double max_aspect = classDoubleValue(
+      max_bbox_aspect_ratio_by_class_, class_key, max_bbox_aspect_ratio_);
+    if (max_aspect > 1.0 && aspect_ratio > max_aspect) {
+      reject_code = "invalid_bbox";
+      std::ostringstream reason;
+      reason << "bbox aspect ratio " << aspect_ratio << " exceeds class max for "
+             << class_key << ": " << max_aspect;
+      reject_reason = reason.str();
+      return false;
+    }
+
     return true;
+  }
+
+  void applyTemporalBboxSmoothing(const std::string & class_key, DetectionWindow & window)
+  {
+    auto & state = smoothed_windows_[class_key];
+    if (!state.initialized) {
+      state.u_left = static_cast<double>(window.u_left);
+      state.u_right = static_cast<double>(window.u_right);
+      state.v_top = static_cast<double>(window.v_top);
+      state.v_bottom = static_cast<double>(window.v_bottom);
+      state.initialized = true;
+      return;
+    }
+
+    const double alpha = bbox_smoothing_alpha_;
+    state.u_left = alpha * static_cast<double>(window.u_left) + (1.0 - alpha) * state.u_left;
+    state.u_right = alpha * static_cast<double>(window.u_right) + (1.0 - alpha) * state.u_right;
+    state.v_top = alpha * static_cast<double>(window.v_top) + (1.0 - alpha) * state.v_top;
+    state.v_bottom = alpha * static_cast<double>(window.v_bottom) + (1.0 - alpha) * state.v_bottom;
+
+    window.u_left = fusion::clampInt(
+      static_cast<int>(std::lround(state.u_left)), 0, image_width_ - 1);
+    window.u_right = fusion::clampInt(
+      static_cast<int>(std::lround(state.u_right)), 0, image_width_ - 1);
+    window.v_top = fusion::clampInt(
+      static_cast<int>(std::lround(state.v_top)), 0, image_height_ - 1);
+    window.v_bottom = fusion::clampInt(
+      static_cast<int>(std::lround(state.v_bottom)), 0, image_height_ - 1);
+
+    if (window.u_left > window.u_right) {
+      std::swap(window.u_left, window.u_right);
+    }
+    if (window.v_top > window.v_bottom) {
+      std::swap(window.v_top, window.v_bottom);
+    }
   }
 
   Sector detectionToSector(const DetectionWindow & window) const
   {
-    if (sector_mode_ == "center_beam") {
+    if (sector_mode_ == "center_beam" || range_selection_mode_ == "center_beam") {
       return detectionToCenterBeam(window);
     }
 
@@ -668,10 +985,11 @@ private:
 
   bool extractRangeStats(
     const Sector & sector, bool is_object, bool is_surface, RangeStats & stats,
-    std::string & reject_reason) const
+    std::string & reject_code, std::string & reject_reason) const
   {
     stats = RangeStats();
     if (sector.indices.empty()) {
+      reject_code = "empty_sector";
       reject_reason = "empty LiDAR sector";
       return false;
     }
@@ -695,10 +1013,12 @@ private:
     stats.valid_ratio =
       static_cast<double>(stats.valid_samples.size()) / static_cast<double>(sector.indices.size());
     if (stats.valid_samples.empty()) {
+      reject_code = "empty_sector";
       reject_reason = "no finite ranges in LiDAR sector";
       return false;
     }
     if (stats.valid_ratio < min_valid_beam_ratio_) {
+      reject_code = "low_valid_ratio";
       reject_reason = "valid range ratio below tau_valid_ratio";
       return false;
     }
@@ -706,9 +1026,20 @@ private:
     if (range_selection_mode_ == "cluster") {
       stats.selected_samples = selectBestCluster(stats.valid_samples);
       if (stats.selected_samples.empty()) {
+        reject_code = "empty_sector";
         reject_reason = "cluster range selection found no cluster";
         return false;
       }
+    } else if (range_selection_mode_ == "min") {
+      const auto min_it = std::min_element(
+        stats.valid_samples.begin(), stats.valid_samples.end(),
+        [](const auto & lhs, const auto & rhs) { return lhs.range < rhs.range; });
+      if (min_it == stats.valid_samples.end()) {
+        reject_code = "empty_sector";
+        reject_reason = "minimum range selection found no finite beam";
+        return false;
+      }
+      stats.selected_samples = {*min_it};
     } else {
       stats.selected_samples = stats.valid_samples;
     }
@@ -719,13 +1050,15 @@ private:
     const double q =
       is_surface ? surface_range_quantile_ :
       (is_object ? object_range_quantile_ : other_range_quantile_);
-    stats.selected_range = fusion::quantile(selected_ranges, q);
+    stats.selected_range =
+      range_selection_mode_ == "min" ? selected_ranges.front() : fusion::quantile(selected_ranges, q);
     stats.median_range = fusion::median(valid_ranges);
     stats.mad_range = fusion::mad(valid_ranges);
     stats.selected_mad_range = fusion::mad(selected_ranges);
     stats.circular_angle_l = fusion::circularMean(selected_angles);
 
     if (!std::isfinite(stats.selected_range) || !std::isfinite(stats.circular_angle_l)) {
+      reject_code = "empty_sector";
       reject_reason = "non-finite selected range or angle";
       return false;
     }
@@ -951,12 +1284,18 @@ private:
     scores.q_alpha = std::exp(
       -(angular_width * angular_width) /
       (2.0 * sigma_alpha_score_rad_ * sigma_alpha_score_rad_ + eps));
-    scores.q_t = std::exp(
-      -(time_offset_s * time_offset_s) /
-      (2.0 * sigma_time_s_ * sigma_time_s_ + eps));
+    scores.q_t = computeTemporalQuality(time_offset_s);
     scores.g_o = detector_score * valid_ratio * scores.q_rho * scores.q_alpha * scores.q_t;
     scores.g_final = scores.g_o * std::exp(-trace_sigma / (map_sigma_m_ * map_sigma_m_ + eps));
     return scores;
+  }
+
+  double computeTemporalQuality(double time_offset_s) const
+  {
+    const double eps = 1.0e-9;
+    return std::exp(
+      -(time_offset_s * time_offset_s) /
+      (2.0 * sigma_time_s_ * sigma_time_s_ + eps));
   }
 
   bool classIn(
@@ -1007,14 +1346,131 @@ private:
       d_c, z_min, z_max, confidence_scores.g_final, frame_id.c_str());
   }
 
-  void logReject(
-    const monolidar_25d_msgs::msg::Detection2D & detection, const std::string & reason)
+  void publishSyncDebug(
+    const monolidar_25d_msgs::msg::Detection2D & detection,
+    const builtin_interfaces::msg::Time & detection_stamp,
+    double raw_time_offset_s,
+    double effective_time_offset_s,
+    double q_t,
+    double final_confidence,
+    const std::string & decision,
+    const std::string & rejection_reason = "",
+    const std::string & rejection_detail = "",
+    std::size_t sector_size = 0U,
+    double valid_ratio = std::numeric_limits<double>::quiet_NaN(),
+    double fusion_processing_latency_ms = std::numeric_limits<double>::quiet_NaN())
+  {
+    auto diagnostics = diagnostic_msgs::msg::DiagnosticArray();
+    diagnostics.header.stamp = stampIsZero(detection_stamp) ?
+      timeFromNanoseconds(now().nanoseconds()) : detection_stamp;
+
+    auto status = diagnostic_msgs::msg::DiagnosticStatus();
+    status.name = "monolidar_25d_fusion/sync_gate";
+    status.hardware_id = "semantic_fusion_node";
+    status.level = decision == "accepted" ?
+      diagnostic_msgs::msg::DiagnosticStatus::OK :
+      diagnostic_msgs::msg::DiagnosticStatus::WARN;
+    status.message = decision;
+    status.values.push_back(keyValue("class_key", classKey(detection)));
+    status.values.push_back(keyValue("accepted", decision == "accepted"));
+    status.values.push_back(keyValue("q_t", q_t));
+    status.values.push_back(keyValue("time_offset_s", effective_time_offset_s));
+    status.values.push_back(keyValue("raw_time_offset_s", raw_time_offset_s));
+    status.values.push_back(keyValue("abs_time_offset_s", std::abs(effective_time_offset_s)));
+    status.values.push_back(keyValue("artificial_detection_delay_s", artificial_detection_delay_s_));
+    status.values.push_back(keyValue("tau_sync", max_abs_time_offset_s_));
+    status.values.push_back(keyValue("sigma_t", sigma_time_s_));
+    status.values.push_back(keyValue("final_confidence", final_confidence));
+    status.values.push_back(keyValue("range_selection_mode", range_selection_mode_));
+    status.values.push_back(keyValue("height_range_source", height_range_source_));
+    status.values.push_back(keyValue("sector_size", sector_size));
+    status.values.push_back(keyValue("valid_ratio", valid_ratio));
+    status.values.push_back(keyValue("fusion_processing_latency_ms", fusion_processing_latency_ms));
+    if (!rejection_reason.empty()) {
+      status.values.push_back(keyValue("rejection_reason", rejection_reason));
+      status.values.push_back(keyValue("rejection_detail", rejection_detail));
+    }
+    status.values.push_back(keyValue("accepted_count", accepted_count_));
+    status.values.push_back(keyValue("rejected_count", rejected_count_));
+    diagnostics.status.push_back(status);
+    sync_debug_pub_->publish(diagnostics);
+  }
+
+  void rejectDetection(
+    const monolidar_25d_msgs::msg::Detection2D & detection,
+    const builtin_interfaces::msg::Time & detection_stamp,
+    double raw_time_offset_s,
+    double effective_time_offset_s,
+    double q_t,
+    double final_confidence,
+    const std::string & reason,
+    const std::string & detail,
+    std::size_t sector_size,
+    double valid_ratio,
+    double fusion_processing_latency_ms)
   {
     ++rejected_count_;
+    publishSyncDebug(
+      detection, detection_stamp, raw_time_offset_s, effective_time_offset_s, q_t,
+      final_confidence, "rejected_" + reason, reason, detail, sector_size, valid_ratio,
+      fusion_processing_latency_ms);
+    if (publish_rejection_diagnostics_) {
+      publishRejectionDiagnostics(
+        detection, detection_stamp, raw_time_offset_s, effective_time_offset_s, q_t,
+        final_confidence, reason, detail, sector_size, valid_ratio,
+        fusion_processing_latency_ms);
+    }
     RCLCPP_WARN_THROTTLE(
       get_logger(), *get_clock(), 3000,
-      "Rejected detection class=%s reason='%s' accepted=%zu rejected=%zu",
-      classKey(detection).c_str(), reason.c_str(), accepted_count_, rejected_count_);
+      "Rejected detection class=%s reason=%s detail='%s' accepted=%zu rejected=%zu",
+      classKey(detection).c_str(), reason.c_str(), detail.c_str(), accepted_count_,
+      rejected_count_);
+  }
+
+  void publishRejectionDiagnostics(
+    const monolidar_25d_msgs::msg::Detection2D & detection,
+    const builtin_interfaces::msg::Time & detection_stamp,
+    double raw_time_offset_s,
+    double effective_time_offset_s,
+    double q_t,
+    double final_confidence,
+    const std::string & reason,
+    const std::string & detail,
+    std::size_t sector_size,
+    double valid_ratio,
+    double fusion_processing_latency_ms)
+  {
+    auto diagnostics = diagnostic_msgs::msg::DiagnosticArray();
+    diagnostics.header.stamp = stampIsZero(detection_stamp) ?
+      timeFromNanoseconds(now().nanoseconds()) : detection_stamp;
+
+    auto status = diagnostic_msgs::msg::DiagnosticStatus();
+    status.name = "monolidar_25d_fusion/rejection";
+    status.hardware_id = "semantic_fusion_node";
+    status.level = diagnostic_msgs::msg::DiagnosticStatus::WARN;
+    status.message = reason;
+    status.values.push_back(keyValue("reason", reason));
+    status.values.push_back(keyValue("detail", detail));
+    status.values.push_back(keyValue("class_key", classKey(detection)));
+    status.values.push_back(keyValue("class_label", displayClassName(detection)));
+    status.values.push_back(keyValue("detector_confidence", detection.confidence));
+    status.values.push_back(keyValue("bbox_x", std::to_string(detection.bbox_x)));
+    status.values.push_back(keyValue("bbox_y", std::to_string(detection.bbox_y)));
+    status.values.push_back(keyValue("bbox_width", std::to_string(detection.bbox_width)));
+    status.values.push_back(keyValue("bbox_height", std::to_string(detection.bbox_height)));
+    status.values.push_back(keyValue("raw_time_offset_s", raw_time_offset_s));
+    status.values.push_back(keyValue("effective_time_offset_s", effective_time_offset_s));
+    status.values.push_back(keyValue("q_t", q_t));
+    status.values.push_back(keyValue("final_confidence", final_confidence));
+    status.values.push_back(keyValue("sector_size", sector_size));
+    status.values.push_back(keyValue("valid_ratio", valid_ratio));
+    status.values.push_back(keyValue("fusion_processing_latency_ms", fusion_processing_latency_ms));
+    status.values.push_back(keyValue("range_selection_mode", range_selection_mode_));
+    status.values.push_back(keyValue("height_range_source", height_range_source_));
+    status.values.push_back(keyValue("accepted_count", accepted_count_));
+    status.values.push_back(keyValue("rejected_count", rejected_count_));
+    diagnostics.status.push_back(status);
+    rejection_debug_pub_->publish(diagnostics);
   }
 
   void publishSelectedSectorMarkers(
@@ -1203,6 +1659,8 @@ private:
   std::string observations_topic_;
   std::string selected_sector_topic_;
   std::string semantic_debug_topic_;
+  std::string sync_debug_topic_;
+  std::string rejection_debug_topic_;
   std::string map_frame_id_;
   std::string base_frame_id_;
   std::string semantic_output_frame_id_;
@@ -1228,9 +1686,16 @@ private:
 
   double detection_confidence_min_{0.20};
   int bbox_area_min_px_{64};
-  double max_bbox_angular_width_rad_{1.20};
+  double max_bbox_aspect_ratio_{0.0};
+  double max_sector_width_rad_{1.20};
   double min_valid_beam_ratio_{0.10};
   double max_abs_time_offset_s_{0.50};
+  double max_detection_age_s_{0.50};
+  double artificial_detection_delay_s_{0.0};
+  bool enable_temporal_bbox_smoothing_{false};
+  double bbox_smoothing_alpha_{0.60};
+  bool enable_class_confidence_prior_{false};
+  bool publish_rejection_diagnostics_{true};
   double object_range_quantile_{0.20};
   double other_range_quantile_{0.20};
   double surface_range_quantile_{0.50};
@@ -1256,6 +1721,11 @@ private:
   std::unordered_set<std::string> surface_classes_;
   std::unordered_set<std::string> ground_contact_classes_;
   std::unordered_set<std::string> dynamic_classes_;
+  std::unordered_map<std::string, double> tau_det_by_class_;
+  std::unordered_map<std::string, double> tau_area_min_by_class_;
+  std::unordered_map<std::string, double> max_bbox_aspect_ratio_by_class_;
+  std::unordered_map<std::string, double> class_confidence_prior_by_class_;
+  std::unordered_map<std::string, SmoothedWindow> smoothed_windows_;
   std::vector<double> horizontal_lut_;
   std::vector<double> vertical_lut_;
 
@@ -1270,6 +1740,8 @@ private:
   rclcpp::Publisher<monolidar_25d_msgs::msg::SemanticObservation>::SharedPtr observations_pub_;
   rclcpp::Publisher<visualization_msgs::msg::MarkerArray>::SharedPtr selected_sector_pub_;
   rclcpp::Publisher<visualization_msgs::msg::MarkerArray>::SharedPtr debug_markers_pub_;
+  rclcpp::Publisher<diagnostic_msgs::msg::DiagnosticArray>::SharedPtr sync_debug_pub_;
+  rclcpp::Publisher<diagnostic_msgs::msg::DiagnosticArray>::SharedPtr rejection_debug_pub_;
   std::unique_ptr<tf2_ros::Buffer> tf_buffer_;
   std::shared_ptr<tf2_ros::TransformListener> tf_listener_;
 };

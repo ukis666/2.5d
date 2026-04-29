@@ -1,12 +1,14 @@
 ablation_runner:
   ros__parameters:
     config_id: A9
-    config_name: A9_spatial_hash_semantic_memory
-    description: "Spatial-hash semantic memory with weighted updates and decay."
+    config_name: A9_height_rho_hat
+    description: "Height band uses selected LiDAR range rho_hat directly."
+    comparison_group: height_model
     enabled: true
     detector_mode: none
     enable_memory: true
     exclude_recorded_detections: false
+    exclude_recorded_odom: false
     world: height_test
 
 semantic_fusion_node:
@@ -16,4 +18,4 @@ semantic_fusion_node:
     object_range_quantile: 0.20
     other_range_quantile: 0.20
     surface_range_quantile: 0.50
-    height_range_source: "camera_distance"
+    height_range_source: "rho_hat"

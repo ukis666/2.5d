@@ -1,12 +1,14 @@
 ablation_runner:
   ros__parameters:
     config_id: A10
-    config_name: A10_oracle_detector
-    description: "Explicit simulation-only oracle detector; uses controlled-world descriptors for /detections only."
+    config_name: A10_height_d_c
+    description: "Height band uses camera-object planar distance d_C with camera/LiDAR offset."
+    comparison_group: height_model
     enabled: true
-    detector_mode: oracle
+    detector_mode: none
     enable_memory: true
-    exclude_recorded_detections: true
+    exclude_recorded_detections: false
+    exclude_recorded_odom: false
     world: height_test
 
 semantic_fusion_node:
@@ -16,4 +18,4 @@ semantic_fusion_node:
     object_range_quantile: 0.20
     other_range_quantile: 0.20
     surface_range_quantile: 0.50
-    height_range_source: "camera_distance"
+    height_range_source: "d_c"

@@ -64,6 +64,9 @@ struct ImuSummary
   double mean_yaw_rate{0.0};
   int sample_count{0};
   bool weak{true};
+  bool bias_ready{false};
+  bool buffer_empty{true};
+  double buffer_span_s{0.0};
 };
 
 struct HealthFlags
@@ -72,6 +75,7 @@ struct HealthFlags
   bool pose_weak{true};
   bool imu_weak{true};
   bool bad_hessian{true};
+  bool pose_fallback{true};
 };
 
 struct ScanTiming
@@ -81,6 +85,8 @@ struct ScanTiming
   rclcpp::Time start;
   rclcpp::Time reference;
   rclcpp::Time end;
+  std::string source{"fallback"};
+  bool fallback_used{true};
 };
 
 struct DeskewedScan
@@ -89,6 +95,8 @@ struct DeskewedScan
   std::vector<Point2> deskewed_points_base;
   std::vector<double> ranges;
   double valid_ratio{0.0};
+  double max_abs_delta_yaw_rad{0.0};
+  bool deskew_enabled{true};
 };
 
 struct ScanMatchResult
@@ -100,6 +108,22 @@ struct ScanMatchResult
   bool converged{false};
   bool bad_hessian{true};
   bool weak{true};
+  std::string fallback_reason{"not_run"};
+};
+
+struct ImuInsertStatus
+{
+  bool accepted{true};
+  bool out_of_order{false};
+  bool duplicate_stamp{false};
+  bool clock_reset{false};
+};
+
+struct KeyframeDecision
+{
+  bool update{false};
+  bool bootstrap{false};
+  std::string reason{"not_evaluated"};
 };
 
 double wrapAngle(double angle)
@@ -168,39 +192,60 @@ public:
   void configure(
     std::size_t capacity,
     std::size_t static_sample_count,
-    double static_gyro_abs_threshold)
+    double static_gyro_abs_threshold,
+    double clock_reset_threshold_s)
   {
     capacity_ = std::max<std::size_t>(capacity, 10U);
     static_sample_count_ = std::max<std::size_t>(static_sample_count, 1U);
     static_gyro_abs_threshold_ = std::max(0.0, static_gyro_abs_threshold);
+    clock_reset_threshold_s_ = std::max(0.0, clock_reset_threshold_s);
   }
 
-  void addSample(const rclcpp::Time & stamp, double gyro_z_base)
+  ImuInsertStatus addSample(const rclcpp::Time & stamp, double gyro_z_base)
   {
+    ImuInsertStatus status;
+    if (!std::isfinite(gyro_z_base)) {
+      status.accepted = false;
+      return status;
+    }
+
     if (!samples_.empty() && stamp < samples_.back().stamp) {
-      auto it = std::upper_bound(
-        samples_.begin(),
-        samples_.end(),
-        stamp,
-        [](const rclcpp::Time & t, const TimedImuSample & sample) {
-          return t < sample.stamp;
-        });
-      samples_.insert(it, TimedImuSample{stamp, gyro_z_base});
+      status.out_of_order = true;
+      const double jump_back_s = (samples_.back().stamp - stamp).seconds();
+      if (jump_back_s > clock_reset_threshold_s_) {
+        clear();
+        status.clock_reset = true;
+      }
+    }
+
+    const auto lower = std::lower_bound(
+      samples_.begin(),
+      samples_.end(),
+      stamp,
+      [](const TimedImuSample & sample, const rclcpp::Time & t) {
+        return sample.stamp < t;
+      });
+
+    if (lower != samples_.end() && lower->stamp == stamp) {
+      lower->gyro_z_base = gyro_z_base;
+      status.duplicate_stamp = true;
     } else {
-      samples_.push_back(TimedImuSample{stamp, gyro_z_base});
+      samples_.insert(lower, TimedImuSample{stamp, gyro_z_base});
     }
 
     while (samples_.size() > capacity_) {
       samples_.pop_front();
     }
 
-    if (!bias_ready_ && std::abs(gyro_z_base) <= static_gyro_abs_threshold_) {
+    if (!status.duplicate_stamp && !bias_ready_ && std::abs(gyro_z_base) <= static_gyro_abs_threshold_) {
       static_samples_.push_back(gyro_z_base);
       if (static_samples_.size() >= static_sample_count_) {
         gyro_z_bias_ = median(static_samples_);
         bias_ready_ = true;
       }
     }
+
+    return status;
   }
 
   ImuSummary meanYawRate(
@@ -211,11 +256,13 @@ public:
   {
     double sum = 0.0;
     int count = 0;
+    const rclcpp::Time interval_start = start <= end ? start : end;
+    const rclcpp::Time interval_end = end >= start ? end : start;
     for (const auto & sample : samples_) {
-      if (sample.stamp < start) {
+      if (sample.stamp < interval_start) {
         continue;
       }
-      if (sample.stamp > end) {
+      if (sample.stamp > interval_end) {
         break;
       }
       sum += sample.gyro_z_base;
@@ -224,6 +271,11 @@ public:
 
     ImuSummary summary;
     summary.sample_count = count;
+    summary.bias_ready = bias_ready_;
+    summary.buffer_empty = samples_.empty();
+    if (samples_.size() >= 2U) {
+      summary.buffer_span_s = (samples_.back().stamp - samples_.front().stamp).seconds();
+    }
     if (count == 0) {
       summary.mean_yaw_rate = fallback_yaw_rate;
       summary.weak = true;
@@ -241,6 +293,14 @@ public:
   std::size_t staticSampleCount() const { return static_samples_.size(); }
 
 private:
+  void clear()
+  {
+    samples_.clear();
+    static_samples_.clear();
+    bias_ready_ = false;
+    gyro_z_bias_ = 0.0;
+  }
+
   static double median(std::vector<double> values)
   {
     if (values.empty()) {
@@ -259,6 +319,7 @@ private:
   std::size_t capacity_{2000};
   std::size_t static_sample_count_{80};
   double static_gyro_abs_threshold_{0.05};
+  double clock_reset_threshold_s_{1.0};
   bool bias_ready_{false};
   double gyro_z_bias_{0.0};
   std::deque<TimedImuSample> samples_;
@@ -338,9 +399,17 @@ public:
 
       const double wx = pose_map_base.x + c * p.x - s * p.y;
       const double wy = pose_map_base.y + s * p.x + c * p.y;
+      double ray_end_x = wx;
+      double ray_end_y = wy;
+      const bool endpoint_inside = clipSegmentToMap(
+        pose_map_base.x, pose_map_base.y, wx, wy, ray_end_x, ray_end_y);
+      if (!endpoint_inside && !std::isfinite(ray_end_x)) {
+        continue;
+      }
+
       int end_ix = 0;
       int end_iy = 0;
-      if (!worldToCell(wx, wy, end_ix, end_iy)) {
+      if (!worldToCellClamped(ray_end_x, ray_end_y, end_ix, end_iy)) {
         continue;
       }
 
@@ -351,7 +420,9 @@ public:
           addLogOdds(ray_cells[cidx].first, ray_cells[cidx].second, log_odds_free_);
         }
       }
-      addLogOdds(end_ix, end_iy, log_odds_occ_);
+      if (endpoint_inside) {
+        addLogOdds(end_ix, end_iy, log_odds_occ_);
+      }
       ++updated_endpoints;
     }
 
@@ -419,6 +490,23 @@ private:
   {
     ix = static_cast<int>(std::floor((wx - origin_x_) / resolution_));
     iy = static_cast<int>(std::floor((wy - origin_y_) / resolution_));
+    return inBounds(ix, iy);
+  }
+
+  bool worldToCellClamped(double wx, double wy, int & ix, int & iy) const
+  {
+    const double max_x = origin_x_ + static_cast<double>(width_) * resolution_;
+    const double max_y = origin_y_ + static_cast<double>(height_) * resolution_;
+    const double epsilon = 1.0e-9;
+    const double clamped_x = clamp(wx, origin_x_, max_x - epsilon);
+    const double clamped_y = clamp(wy, origin_y_, max_y - epsilon);
+    ix = static_cast<int>(std::floor((clamped_x - origin_x_) / resolution_));
+    iy = static_cast<int>(std::floor((clamped_y - origin_y_) / resolution_));
+    return inBounds(ix, iy);
+  }
+
+  bool inBounds(int ix, int iy) const
+  {
     return ix >= 0 && iy >= 0 && ix < width_ && iy < height_;
   }
 
@@ -429,12 +517,79 @@ private:
 
   void addLogOdds(int ix, int iy, double delta)
   {
+    if (!inBounds(ix, iy)) {
+      return;
+    }
     const int idx = index(ix, iy);
     log_odds_[static_cast<std::size_t>(idx)] =
       clamp(log_odds_[static_cast<std::size_t>(idx)] + delta, log_odds_min_, log_odds_max_);
     if (update_counts_[static_cast<std::size_t>(idx)] < std::numeric_limits<std::uint16_t>::max()) {
       ++update_counts_[static_cast<std::size_t>(idx)];
     }
+  }
+
+  bool clipSegmentToMap(
+    double x0,
+    double y0,
+    double x1,
+    double y1,
+    double & clipped_x1,
+    double & clipped_y1) const
+  {
+    clipped_x1 = std::numeric_limits<double>::quiet_NaN();
+    clipped_y1 = std::numeric_limits<double>::quiet_NaN();
+    if (!std::isfinite(x0) || !std::isfinite(y0) || !std::isfinite(x1) || !std::isfinite(y1)) {
+      return false;
+    }
+
+    const double min_x = origin_x_;
+    const double min_y = origin_y_;
+    const double max_x = origin_x_ + static_cast<double>(width_) * resolution_;
+    const double max_y = origin_y_ + static_cast<double>(height_) * resolution_;
+    const bool endpoint_inside = x1 >= min_x && x1 < max_x && y1 >= min_y && y1 < max_y;
+    if (endpoint_inside) {
+      clipped_x1 = x1;
+      clipped_y1 = y1;
+      return true;
+    }
+
+    const double dx = x1 - x0;
+    const double dy = y1 - y0;
+    double t0 = 0.0;
+    double t1 = 1.0;
+    const auto clip = [&](double p, double q) {
+      if (std::abs(p) < 1.0e-12) {
+        return q >= 0.0;
+      }
+      const double r = q / p;
+      if (p < 0.0) {
+        if (r > t1) {
+          return false;
+        }
+        if (r > t0) {
+          t0 = r;
+        }
+      } else {
+        if (r < t0) {
+          return false;
+        }
+        if (r < t1) {
+          t1 = r;
+        }
+      }
+      return true;
+    };
+
+    if (!clip(-dx, x0 - min_x) || !clip(dx, max_x - x0) ||
+      !clip(-dy, y0 - min_y) || !clip(dy, max_y - y0))
+    {
+      return false;
+    }
+
+    const double t = clamp(t1, 0.0, 1.0);
+    clipped_x1 = x0 + t * dx;
+    clipped_y1 = y0 + t * dy;
+    return false;
   }
 
   void bresenham(
@@ -701,7 +856,8 @@ public:
     imu_buffer_.configure(
       static_cast<std::size_t>(imu_buffer_capacity_),
       static_cast<std::size_t>(gyro_bias_static_sample_count_),
-      gyro_bias_static_abs_threshold_radps_);
+      gyro_bias_static_abs_threshold_radps_,
+      imu_clock_reset_threshold_s_);
     occupancy_.configure(
       map_resolution_m_,
       map_size_x_m_,
@@ -740,13 +896,14 @@ public:
 
     RCLCPP_INFO(
       get_logger(),
-      "LiDAR-IMU SLAM skeleton started. scan=%s imu=%s odom=%s map=%s frame=%s -> %s",
+      "LiDAR-IMU SLAM skeleton started. scan=%s imu=%s odom=%s map=%s frame=%s -> %s deskew=%s",
       scan_topic_.c_str(),
       imu_topic_.c_str(),
       odom_topic_.c_str(),
       map_topic_.c_str(),
       map_frame_id_.c_str(),
-      odom_frame_id_.c_str());
+      odom_frame_id_.c_str(),
+      boolString(enable_deskew_).c_str());
   }
 
 private:
@@ -768,6 +925,7 @@ private:
     declare_parameter<std::string>("base_frame_id", "base_link");
     declare_parameter<std::string>("tracking_frame_id", "base_footprint");
     declare_parameter<bool>("publish_map_to_odom_tf", true);
+    declare_parameter<bool>("publish_odom_to_base_tf", true);
     declare_parameter<double>("tf_timeout_s", 0.05);
 
     declare_parameter<double>("initial_x_m", 0.0);
@@ -778,8 +936,11 @@ private:
     declare_parameter<int>("imu_buffer_capacity", 2000);
     declare_parameter<int>("gyro_bias_static_sample_count", 80);
     declare_parameter<double>("gyro_bias_static_abs_threshold_radps", 0.05);
+    declare_parameter<double>("imu_clock_reset_threshold_s", 1.0);
     declare_parameter<int>("min_imu_samples_per_scan", 2);
     declare_parameter<double>("scan_time_fallback_s", 0.10);
+    declare_parameter<bool>("enable_deskew", true);
+    declare_parameter<std::string>("deskew_mode", "auto");
 
     declare_parameter<double>("map_resolution_m", 0.08);
     declare_parameter<double>("map_size_x_m", 12.0);
@@ -794,6 +955,7 @@ private:
     declare_parameter<double>("max_occupancy_update_range_m", 8.0);
     declare_parameter<double>("keyframe_translation_m", 0.20);
     declare_parameter<double>("keyframe_yaw_rad", 0.17);
+    declare_parameter<int>("keyframe_min_valid_points", 30);
 
     declare_parameter<int>("scan_match_stride", 4);
     declare_parameter<int>("scan_match_max_iterations", 4);
@@ -827,6 +989,7 @@ private:
     base_frame_id_ = get_parameter("base_frame_id").as_string();
     tracking_frame_id_ = get_parameter("tracking_frame_id").as_string();
     publish_map_to_odom_tf_ = get_parameter("publish_map_to_odom_tf").as_bool();
+    publish_odom_to_base_tf_ = get_parameter("publish_odom_to_base_tf").as_bool();
     tf_timeout_s_ = get_parameter("tf_timeout_s").as_double();
 
     initial_x_m_ = get_parameter("initial_x_m").as_double();
@@ -838,8 +1001,20 @@ private:
     gyro_bias_static_sample_count_ = get_parameter("gyro_bias_static_sample_count").as_int();
     gyro_bias_static_abs_threshold_radps_ =
       get_parameter("gyro_bias_static_abs_threshold_radps").as_double();
+    imu_clock_reset_threshold_s_ = get_parameter("imu_clock_reset_threshold_s").as_double();
     min_imu_samples_per_scan_ = get_parameter("min_imu_samples_per_scan").as_int();
     scan_time_fallback_s_ = get_parameter("scan_time_fallback_s").as_double();
+    enable_deskew_ = get_parameter("enable_deskew").as_bool();
+    const std::string deskew_mode = get_parameter("deskew_mode").as_string();
+    if (deskew_mode == "none") {
+      enable_deskew_ = false;
+    } else if (deskew_mode == "yaw_only_imu" || deskew_mode == "yaw_only" || deskew_mode == "imu") {
+      enable_deskew_ = true;
+    } else if (deskew_mode != "auto") {
+      RCLCPP_WARN(
+        get_logger(), "Unsupported deskew_mode='%s'; using enable_deskew=%s",
+        deskew_mode.c_str(), boolString(enable_deskew_).c_str());
+    }
 
     map_resolution_m_ = get_parameter("map_resolution_m").as_double();
     map_size_x_m_ = get_parameter("map_size_x_m").as_double();
@@ -854,6 +1029,7 @@ private:
     max_occupancy_update_range_m_ = get_parameter("max_occupancy_update_range_m").as_double();
     keyframe_translation_m_ = get_parameter("keyframe_translation_m").as_double();
     keyframe_yaw_rad_ = get_parameter("keyframe_yaw_rad").as_double();
+    keyframe_min_valid_points_ = static_cast<int>(get_parameter("keyframe_min_valid_points").as_int());
 
     scan_match_stride_ = static_cast<int>(get_parameter("scan_match_stride").as_int());
     scan_match_max_iterations_ =
@@ -871,8 +1047,10 @@ private:
 
     prediction_translation_eta_ = clamp(prediction_translation_eta_, 0.0, 1.5);
     min_imu_samples_per_scan_ = std::max(1, min_imu_samples_per_scan_);
+    imu_clock_reset_threshold_s_ = std::max(0.0, imu_clock_reset_threshold_s_);
     scan_time_fallback_s_ = std::max(1.0e-3, scan_time_fallback_s_);
     occupancy_update_stride_ = std::max(1, occupancy_update_stride_);
+    keyframe_min_valid_points_ = std::max(1, keyframe_min_valid_points_);
     scan_match_stride_ = std::max(1, scan_match_stride_);
     scan_match_max_iterations_ = std::max(1, scan_match_max_iterations_);
     scan_match_min_points_ = std::max(3, scan_match_min_points_);
@@ -884,7 +1062,15 @@ private:
     bool transformed = false;
     const double gyro_z_base = transformGyroZToBase(*msg, transformed);
     (void)transformed;
-    imu_buffer_.addSample(rclcpp::Time(msg->header.stamp), gyro_z_base);
+    last_imu_insert_status_ = imu_buffer_.addSample(rclcpp::Time(msg->header.stamp), gyro_z_base);
+    if (last_imu_insert_status_.clock_reset) {
+      RCLCPP_WARN_THROTTLE(
+        get_logger(),
+        *get_clock(),
+        3000,
+        "IMU timestamp jumped backward by more than %.3f s; cleared yaw-rate buffer",
+        imu_clock_reset_threshold_s_);
+    }
   }
 
   void onScan(const sensor_msgs::msg::LaserScan::SharedPtr scan)
@@ -926,6 +1112,7 @@ private:
       match.bad_hessian = !occupancy_.hasDistanceField();
       match.cost = std::numeric_limits<double>::quiet_NaN();
       match.hessian_condition = std::numeric_limits<double>::infinity();
+      match.fallback_reason = health.scan_weak ? "weak_scan" : "map_uninitialized";
     }
 
     health.bad_hessian = match.bad_hessian;
@@ -935,11 +1122,11 @@ private:
     if (!match.weak) {
       accepted_pose = match.pose;
     }
+    health.pose_fallback = match.weak;
 
-    const bool first_map = !have_keyframe_;
-    const bool update_keyframe =
-      first_map || (!health.pose_weak && !health.bad_hessian && isKeyframe(accepted_pose));
-    if (update_keyframe && !health.scan_weak) {
+    const KeyframeDecision keyframe_decision =
+      decideKeyframe(accepted_pose, health, deskewed);
+    if (keyframe_decision.update) {
       occupancy_.updateFromScan(
         accepted_pose,
         deskewed.deskewed_points_base,
@@ -953,12 +1140,16 @@ private:
 
     publishOdom(scan->header.stamp, accepted_pose, health, match);
     if (publish_map_to_odom_tf_) {
-      publishMapToOdomTf(scan->header.stamp, accepted_pose);
+      publishMapToOdomTf(scan->header.stamp);
+    }
+    if (publish_odom_to_base_tf_) {
+      publishOdomToBaseTf(scan->header.stamp, accepted_pose);
     }
     publishMap(scan->header.stamp);
     publishFloat(scan_cost_pub_, match.cost);
     publishFloat(hessian_condition_pub_, match.hessian_condition);
-    publishDiagnostics(scan->header.stamp, health, match, deskewed, imu_summary, update_keyframe);
+    publishDiagnostics(
+      scan->header.stamp, health, match, deskewed, imu_summary, timing, keyframe_decision);
   }
 
   ScanTiming computeScanTiming(const sensor_msgs::msg::LaserScan & scan) const
@@ -966,16 +1157,35 @@ private:
     ScanTiming timing;
     timing.start = rclcpp::Time(scan.header.stamp);
     const std::size_t n = scan.ranges.size();
+    const double beam_span = static_cast<double>(std::max<std::size_t>(n > 1U ? n - 1U : 1U, 1U));
+    const bool valid_time_increment =
+      std::isfinite(scan.time_increment) && scan.time_increment > 0.0F;
+    const bool valid_scan_time = std::isfinite(scan.scan_time) && scan.scan_time > 0.0F;
 
-    if (scan.time_increment > 0.0F) {
+    if (valid_time_increment) {
       timing.time_increment_s = static_cast<double>(scan.time_increment);
-      timing.scan_duration_s = timing.time_increment_s * static_cast<double>(n > 1U ? n - 1U : 1U);
-    } else if (scan.scan_time > 0.0F) {
+      timing.scan_duration_s = timing.time_increment_s * beam_span;
+      timing.source = "time_increment";
+      timing.fallback_used = false;
+    } else if (valid_scan_time) {
       timing.scan_duration_s = static_cast<double>(scan.scan_time);
-      timing.time_increment_s = timing.scan_duration_s / static_cast<double>(std::max<std::size_t>(n, 1U));
+      timing.time_increment_s = timing.scan_duration_s / beam_span;
+      timing.source = "scan_time";
+      timing.fallback_used = false;
     } else {
       timing.scan_duration_s = scan_time_fallback_s_;
-      timing.time_increment_s = timing.scan_duration_s / static_cast<double>(std::max<std::size_t>(n, 1U));
+      timing.time_increment_s = timing.scan_duration_s / beam_span;
+      timing.source = "fallback";
+      timing.fallback_used = true;
+    }
+
+    if (!std::isfinite(timing.scan_duration_s) || timing.scan_duration_s <= 0.0 ||
+      !std::isfinite(timing.time_increment_s) || timing.time_increment_s <= 0.0)
+    {
+      timing.scan_duration_s = scan_time_fallback_s_;
+      timing.time_increment_s = timing.scan_duration_s / beam_span;
+      timing.source = "fallback_invalid";
+      timing.fallback_used = true;
     }
 
     timing.reference = timing.start + rclcpp::Duration::from_seconds(0.5 * timing.scan_duration_s);
@@ -1058,6 +1268,7 @@ private:
     result.raw_points_base.reserve(scan.ranges.size());
     result.deskewed_points_base.reserve(scan.ranges.size());
     result.ranges.reserve(scan.ranges.size());
+    result.deskew_enabled = enable_deskew_;
 
     const float range_min = static_cast<float>(
       min_range_override_m_ > 0.0 ? min_range_override_m_ : scan.range_min);
@@ -1082,7 +1293,9 @@ private:
 
       const double t_i_offset = static_cast<double>(i) * timing.time_increment_s;
       const double reference_offset = 0.5 * timing.scan_duration_s;
-      const double delta_psi = corrected_yaw_rate * (t_i_offset - reference_offset);
+      const double delta_psi = enable_deskew_ ?
+        corrected_yaw_rate * (t_i_offset - reference_offset) :
+        0.0;
       const double c = std::cos(delta_psi);
       const double s = std::sin(delta_psi);
       const Point2 deskewed{c * raw.x - s * raw.y, s * raw.x + c * raw.y};
@@ -1090,6 +1303,8 @@ private:
       result.raw_points_base.push_back(raw);
       result.deskewed_points_base.push_back(deskewed);
       result.ranges.push_back(static_cast<double>(range));
+      result.max_abs_delta_yaw_rad =
+        std::max(result.max_abs_delta_yaw_rad, std::abs(delta_psi));
       ++valid_count;
     }
 
@@ -1186,6 +1401,8 @@ private:
         result.cost = cost_last;
         result.pose = prediction;
         result.weak = true;
+        result.fallback_reason =
+          used_points < scan_match_min_points_ ? "insufficient_scan_match_points" : "weak_hessian";
         return result;
       }
 
@@ -1198,6 +1415,7 @@ private:
         result.cost = cost_last;
         result.pose = prediction;
         result.weak = true;
+        result.fallback_reason = "singular_hessian";
         return result;
       }
 
@@ -1224,6 +1442,7 @@ private:
       !std::isfinite(result.hessian_condition) ||
       result.hessian_condition > max_hessian_condition_;
     result.weak = result.bad_hessian;
+    result.fallback_reason = result.weak ? "weak_hessian" : "scan_match";
     return result;
   }
 
@@ -1235,6 +1454,41 @@ private:
     const double translation = std::hypot(pose.x - last_keyframe_pose_.x, pose.y - last_keyframe_pose_.y);
     const double yaw_delta = std::abs(wrapAngle(pose.yaw - last_keyframe_pose_.yaw));
     return translation >= keyframe_translation_m_ || yaw_delta >= keyframe_yaw_rad_;
+  }
+
+  KeyframeDecision decideKeyframe(
+    const Pose2 & pose,
+    const HealthFlags & health,
+    const DeskewedScan & deskewed) const
+  {
+    KeyframeDecision decision;
+    decision.bootstrap = !have_keyframe_;
+
+    if (health.scan_weak) {
+      decision.reason = "skip_weak_scan";
+      return decision;
+    }
+    if (static_cast<int>(deskewed.deskewed_points_base.size()) < keyframe_min_valid_points_) {
+      decision.reason = "skip_too_few_valid_points";
+      return decision;
+    }
+    if (decision.bootstrap) {
+      decision.update = true;
+      decision.reason = "bootstrap";
+      return decision;
+    }
+    if (health.pose_fallback || health.pose_weak || health.bad_hessian) {
+      decision.reason = "skip_pose_fallback";
+      return decision;
+    }
+    if (!isKeyframe(pose)) {
+      decision.reason = "skip_motion_gate";
+      return decision;
+    }
+
+    decision.update = true;
+    decision.reason = "motion_gate";
+    return decision;
   }
 
   void updatePoseState(const Pose2 & accepted_pose, const rclcpp::Time & reference_time)
@@ -1253,7 +1507,7 @@ private:
   {
     nav_msgs::msg::Odometry odom;
     odom.header.stamp = stamp;
-    odom.header.frame_id = map_frame_id_;
+    odom.header.frame_id = odom_frame_id_;
     odom.child_frame_id = tracking_frame_id_;
     odom.pose.pose.position.x = pose.x;
     odom.pose.pose.position.y = pose.y;
@@ -1278,40 +1532,23 @@ private:
     odom_pub_->publish(odom);
   }
 
-  void publishMapToOdomTf(const builtin_interfaces::msg::Time & stamp, const Pose2 & pose_map_base)
+  void publishMapToOdomTf(const builtin_interfaces::msg::Time & stamp)
   {
-    tf2::Transform map_from_base = pose2ToTf(pose_map_base);
-    tf2::Transform odom_from_base = tf2::Transform::getIdentity();
-    bool odom_tf_ok = false;
-
-    try {
-      const auto tf_msg = tf_buffer_->lookupTransform(
-        odom_frame_id_,
-        tracking_frame_id_,
-        tf2::TimePointZero,
-        tf2::durationFromSec(tf_timeout_s_));
-      tf2::fromMsg(tf_msg.transform, odom_from_base);
-      odom_tf_ok = true;
-    } catch (const tf2::TransformException & ex) {
-      RCLCPP_WARN_THROTTLE(
-        get_logger(),
-        *get_clock(),
-        3000,
-        "Cannot compute map->odom from %s->%s TF, publishing identity-coupled map->odom: %s",
-        odom_frame_id_.c_str(),
-        tracking_frame_id_.c_str(),
-        ex.what());
-    }
-
-    const tf2::Transform map_from_odom = odom_tf_ok ?
-      map_from_base * odom_from_base.inverse() :
-      pose2ToTf(Pose2{pose_map_base.x, pose_map_base.y, pose_map_base.yaw});
-
     geometry_msgs::msg::TransformStamped tf_msg;
     tf_msg.header.stamp = stamp;
     tf_msg.header.frame_id = map_frame_id_;
     tf_msg.child_frame_id = odom_frame_id_;
-    tf_msg.transform = tf2::toMsg(map_from_odom);
+    tf_msg.transform = tf2::toMsg(tf2::Transform::getIdentity());
+    tf_broadcaster_->sendTransform(tf_msg);
+  }
+
+  void publishOdomToBaseTf(const builtin_interfaces::msg::Time & stamp, const Pose2 & pose_odom_base)
+  {
+    geometry_msgs::msg::TransformStamped tf_msg;
+    tf_msg.header.stamp = stamp;
+    tf_msg.header.frame_id = odom_frame_id_;
+    tf_msg.child_frame_id = tracking_frame_id_;
+    tf_msg.transform = tf2::toMsg(pose2ToTf(pose_odom_base));
     tf_broadcaster_->sendTransform(tf_msg);
   }
 
@@ -1326,7 +1563,8 @@ private:
     const ScanMatchResult & match,
     const DeskewedScan & deskewed,
     const ImuSummary & imu_summary,
-    bool map_updated)
+    const ScanTiming & timing,
+    const KeyframeDecision & keyframe_decision)
   {
     diagnostic_msgs::msg::DiagnosticArray array;
     array.header.stamp = stamp;
@@ -1343,17 +1581,36 @@ private:
     status.values.push_back(keyValue("pose_weak", boolString(health.pose_weak)));
     status.values.push_back(keyValue("imu_weak", boolString(health.imu_weak)));
     status.values.push_back(keyValue("bad_hessian", boolString(health.bad_hessian)));
-    status.values.push_back(keyValue("map_updated", boolString(map_updated)));
+    status.values.push_back(keyValue("pose_fallback", boolString(health.pose_fallback)));
+    status.values.push_back(keyValue("map_updated", boolString(keyframe_decision.update)));
+    status.values.push_back(keyValue("keyframe_reason", keyframe_decision.reason));
+    status.values.push_back(keyValue("keyframe_bootstrap", boolString(keyframe_decision.bootstrap)));
+    status.values.push_back(keyValue("enable_deskew", boolString(deskewed.deskew_enabled)));
+    status.values.push_back(keyValue("max_abs_deskew_delta_yaw_rad", deskewed.max_abs_delta_yaw_rad));
+    status.values.push_back(keyValue("scan_time_source", timing.source));
+    status.values.push_back(keyValue("scan_time_fallback_used", boolString(timing.fallback_used)));
+    status.values.push_back(keyValue("scan_duration_s", timing.scan_duration_s));
+    status.values.push_back(keyValue("scan_time_increment_s", timing.time_increment_s));
     status.values.push_back(keyValue("valid_beam_ratio", deskewed.valid_ratio));
     status.values.push_back(keyValue("valid_beams", static_cast<int>(deskewed.deskewed_points_base.size())));
     status.values.push_back(keyValue("imu_samples_in_scan", imu_summary.sample_count));
     status.values.push_back(keyValue("imu_buffer_samples", static_cast<int>(imu_buffer_.size())));
     status.values.push_back(keyValue("gyro_bias_ready", boolString(imu_buffer_.biasReady())));
+    status.values.push_back(keyValue("imu_buffer_empty", boolString(imu_summary.buffer_empty)));
+    status.values.push_back(keyValue("imu_buffer_span_s", imu_summary.buffer_span_s));
+    status.values.push_back(keyValue("imu_out_of_order_sample", boolString(last_imu_insert_status_.out_of_order)));
+    status.values.push_back(keyValue("imu_duplicate_stamp", boolString(last_imu_insert_status_.duplicate_stamp)));
+    status.values.push_back(keyValue("imu_clock_reset", boolString(last_imu_insert_status_.clock_reset)));
     status.values.push_back(keyValue("gyro_bias_static_samples", static_cast<int>(imu_buffer_.staticSampleCount())));
     status.values.push_back(keyValue("gyro_z_bias_radps", imu_buffer_.gyroZBias()));
     status.values.push_back(keyValue("scan_match_used_points", match.used_points));
     status.values.push_back(keyValue("scan_matching_cost", match.cost));
     status.values.push_back(keyValue("hessian_condition", match.hessian_condition));
+    status.values.push_back(keyValue("scan_match_fallback_reason", match.fallback_reason));
+    status.values.push_back(keyValue("publish_map_to_odom_tf", boolString(publish_map_to_odom_tf_)));
+    status.values.push_back(keyValue("publish_odom_to_base_tf", boolString(publish_odom_to_base_tf_)));
+    status.values.push_back(keyValue("odom_frame_id", odom_frame_id_));
+    status.values.push_back(keyValue("tracking_frame_id", tracking_frame_id_));
     status.values.push_back(keyValue("occupied_cells", static_cast<int>(occupancy_.occupiedCells())));
     status.values.push_back(keyValue("map_width", occupancy_.width()));
     status.values.push_back(keyValue("map_height", occupancy_.height()));
@@ -1416,6 +1673,7 @@ private:
   std::string base_frame_id_;
   std::string tracking_frame_id_;
   bool publish_map_to_odom_tf_{true};
+  bool publish_odom_to_base_tf_{true};
   double tf_timeout_s_{0.05};
 
   double initial_x_m_{0.0};
@@ -1426,8 +1684,10 @@ private:
   int imu_buffer_capacity_{2000};
   int gyro_bias_static_sample_count_{80};
   double gyro_bias_static_abs_threshold_radps_{0.05};
+  double imu_clock_reset_threshold_s_{1.0};
   int min_imu_samples_per_scan_{2};
   double scan_time_fallback_s_{0.10};
+  bool enable_deskew_{true};
 
   double map_resolution_m_{0.08};
   double map_size_x_m_{12.0};
@@ -1442,6 +1702,7 @@ private:
   double max_occupancy_update_range_m_{8.0};
   double keyframe_translation_m_{0.20};
   double keyframe_yaw_rad_{0.17};
+  int keyframe_min_valid_points_{30};
 
   int scan_match_stride_{4};
   int scan_match_max_iterations_{4};
@@ -1465,6 +1726,7 @@ private:
   bool have_pose_time_{false};
   rclcpp::Time last_scan_reference_time_;
   double last_mean_yaw_rate_radps_{0.0};
+  ImuInsertStatus last_imu_insert_status_;
 
   rclcpp::Subscription<sensor_msgs::msg::Imu>::SharedPtr imu_sub_;
   rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr scan_sub_;

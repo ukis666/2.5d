@@ -1,12 +1,14 @@
 ablation_runner:
   ros__parameters:
-    config_id: A11
-    config_name: A11_color_detector
-    description: "Simulation-only color detector from camera imagery; does not consume Gazebo ground truth."
+    config_id: A13
+    config_name: A13_oracle_detector
+    description: "Simulation-only oracle detector; results must be labeled oracle-assisted."
+    comparison_group: detector
     enabled: true
-    detector_mode: color
+    detector_mode: oracle
     enable_memory: true
     exclude_recorded_detections: true
+    exclude_recorded_odom: false
     world: height_test
 
 semantic_fusion_node:
@@ -14,6 +16,5 @@ semantic_fusion_node:
     sector_mode: "bbox"
     range_selection_mode: "quantile"
     object_range_quantile: 0.20
-    other_range_quantile: 0.20
     surface_range_quantile: 0.50
     height_range_source: "camera_distance"

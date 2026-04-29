@@ -1,0 +1,27 @@
+ablation_runner:
+  ros__parameters:
+    config_id: A18
+    config_name: A18_lidar_imu_slam_pose_source
+    description: "Recompute /odom with lidar_imu_slam_node from bagged /scan and /imu/data."
+    comparison_group: pose_source
+    enabled: true
+    detector_mode: none
+    enable_memory: true
+    enable_slam: true
+    exclude_recorded_detections: false
+    exclude_recorded_odom: true
+    pose_source: lidar_imu_slam
+    world: height_test
+
+lidar_imu_slam_node:
+  ros__parameters:
+    enable_deskew: true
+    deskew_mode: yaw_only_imu
+
+semantic_fusion_node:
+  ros__parameters:
+    sector_mode: "bbox"
+    range_selection_mode: "quantile"
+    object_range_quantile: 0.20
+    surface_range_quantile: 0.50
+    height_range_source: "camera_distance"

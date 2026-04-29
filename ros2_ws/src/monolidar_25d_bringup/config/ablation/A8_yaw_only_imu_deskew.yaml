@@ -1,19 +1,26 @@
 ablation_runner:
   ros__parameters:
-    config_id: A1
-    config_name: A1_center_beam_no_sector
-    description: "Single center LiDAR beam selected from the detection center; no bbox sector aggregation."
+    config_id: A8
+    config_name: A8_yaw_only_imu_deskew
+    description: "LiDAR-IMU SLAM replay with yaw-only IMU de-skew around scan midpoint."
+    comparison_group: deskew
     enabled: true
     detector_mode: none
     enable_memory: true
+    enable_slam: true
     exclude_recorded_detections: false
+    exclude_recorded_odom: true
     world: height_test
+
+lidar_imu_slam_node:
+  ros__parameters:
+    enable_deskew: true
+    deskew_mode: yaw_only_imu
 
 semantic_fusion_node:
   ros__parameters:
-    sector_mode: "center_beam"
+    sector_mode: "bbox"
     range_selection_mode: "quantile"
     object_range_quantile: 0.20
-    other_range_quantile: 0.20
     surface_range_quantile: 0.50
     height_range_source: "camera_distance"
