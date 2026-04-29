@@ -141,6 +141,52 @@ minimum sector range, A3 uses Q0.20/median sector quantiles, A12 uses clustered
 sector range selection, A6 uses `rho_hat` for height, and A7 uses camera-object
 distance `d_C` for height.
 
+## LiDAR-IMU SLAM Gazebo Validation
+
+The `lidar_imu` SLAM mode is a Gazebo-evaluable backbone, not a final SLAM
+claim. It must consume only `/scan`, `/imu/data`, static robot TF, and runtime
+parameters. Gazebo `/odom`, Gazebo dynamic `/tf`, and any
+`/sim/ground_truth/*` topics are forbidden inputs for this node.
+
+Run:
+
+```bash
+ros2 launch monolidar_25d_bringup full_sim.launch.py \
+  world:=empty_room slam_mode:=lidar_imu use_sim_time:=true rviz:=true \
+  slam_config:=$(ros2 pkg prefix monolidar_25d_bringup)/share/monolidar_25d_bringup/config/slam/lidar_imu_empty_room.yaml
+```
+
+Useful presets:
+
+- `config/slam/lidar_imu_empty_room.yaml`
+- `config/slam/lidar_imu_furniture_room.yaml`
+- `config/slam/lidar_imu_stress_sync.yaml`
+
+Required debug and health topics:
+
+- `/debug/raw_scan_points`
+- `/debug/deskewed_scan`
+- `/debug/imu_yaw_prior`
+- `/debug/scan_matching_cost`
+- `/debug/hessian_condition`
+- `/diagnostics`
+
+Acceptance criteria:
+
+- `/odom` publishes with `header.frame_id=odom` and
+  `child_frame_id=base_footprint`.
+- `/map` publishes as an occupancy grid in the `map` frame.
+- In `slam_mode:=lidar_imu`, the SLAM node owns dynamic `map -> odom` and
+  `odom -> base_footprint`; the pre-SLAM static `map -> odom` publisher is not
+  running and Gazebo dynamic `/tf` is not bridged.
+- A first map keyframe may bootstrap from the yaw-rate prediction, but later map
+  updates are gated by scan health, pose fallback state, Hessian health, and
+  keyframe translation/yaw thresholds.
+- Weak scan, weak IMU, weak Hessian, scan-time fallback, and pose fallback are
+  visible in `/diagnostics` instead of being silently hidden.
+- `pre_slam` mode remains unchanged: it may use the temporary static
+  `map -> odom` transform and Gazebo bridge config for visualization.
+
 ## Common Metrics
 
 Report only metrics that are actually produced by the run. Do not fill missing

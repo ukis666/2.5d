@@ -135,7 +135,10 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 "slam_config",
                 default_value=default_slam_config,
-                description="Parameter YAML for slam_mode:=lidar_imu.",
+                description=(
+                    "Parameter YAML for slam_mode:=lidar_imu. Presets are installed "
+                    "under monolidar_25d_bringup/config/slam/."
+                ),
             ),
             DeclareLaunchArgument(
                 "rviz",

@@ -1,3 +1,5 @@
+# Used by slam_mode:=lidar_imu. Gazebo /odom and dynamic /tf are intentionally
+# not bridged so the SLAM node owns /odom, odom->base_footprint, and map->odom.
 - ros_topic_name: "/scan"
   gz_topic_name: "/scan"
   ros_type_name: "sensor_msgs/msg/LaserScan"
@@ -29,12 +31,6 @@
   direction: GZ_TO_ROS
   qos_profile: SENSOR_DATA
   frame_id: "camera_optical_frame"
-
-- ros_topic_name: "/tf"
-  gz_topic_name: "/tf"
-  ros_type_name: "tf2_msgs/msg/TFMessage"
-  gz_type_name: "gz.msgs.Pose_V"
-  direction: GZ_TO_ROS
 
 - ros_topic_name: "/cmd_vel"
   gz_topic_name: "/cmd_vel"
