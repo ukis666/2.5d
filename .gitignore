@@ -16,8 +16,16 @@ frames_*.pdf
 .gazebo/
 models/yolo/
 runs/
+*.bin
+*.ckpt
+*.engine
 *.onnx
+*.pb
 *.pt
+*.pth
+*.safetensors
+*.tflite
+*.weights
 # Gazebo / ROS runtime
 .idea/
 install_into_repo.sh
