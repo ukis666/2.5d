@@ -12,6 +12,9 @@
 #include <vector>
 
 #include "builtin_interfaces/msg/duration.hpp"
+#include "diagnostic_msgs/msg/diagnostic_array.hpp"
+#include "diagnostic_msgs/msg/diagnostic_status.hpp"
+#include "diagnostic_msgs/msg/key_value.hpp"
 #include "geometry_msgs/msg/point.hpp"
 #include "geometry_msgs/msg/point_stamped.hpp"
 #include "monolidar_25d_fusion/sector_fusion_utils.hpp"
@@ -64,6 +67,31 @@ geometry_msgs::msg::Point point(double x, double y, double z)
   p.z = z;
   return p;
 }
+
+diagnostic_msgs::msg::KeyValue keyValue(const std::string & key, const std::string & value)
+{
+  diagnostic_msgs::msg::KeyValue kv;
+  kv.key = key;
+  kv.value = value;
+  return kv;
+}
+
+diagnostic_msgs::msg::KeyValue keyValue(const std::string & key, double value)
+{
+  std::ostringstream out;
+  out << value;
+  return keyValue(key, out.str());
+}
+
+diagnostic_msgs::msg::KeyValue keyValue(const std::string & key, std::size_t value)
+{
+  return keyValue(key, std::to_string(value));
+}
+
+diagnostic_msgs::msg::KeyValue keyValue(const std::string & key, bool value)
+{
+  return keyValue(key, value ? "true" : "false");
+}
 }  // namespace
 
 class SemanticFusionNode : public rclcpp::Node
@@ -95,6 +123,8 @@ public:
       create_publisher<visualization_msgs::msg::MarkerArray>(selected_sector_topic_, 10);
     debug_markers_pub_ =
       create_publisher<visualization_msgs::msg::MarkerArray>(semantic_debug_topic_, 10);
+    sync_debug_pub_ =
+      create_publisher<diagnostic_msgs::msg::DiagnosticArray>(sync_debug_topic_, 10);
 
     RCLCPP_INFO(
       get_logger(),
@@ -109,6 +139,11 @@ public:
       theta_c_rad_, theta_l_rad_, camera_horizontal_sign_, beta_c_rad_, beta_b_rad_,
       camera_height_m_, camera_center_base_xy_[0], camera_center_base_xy_[1], room_height_m_,
       sector_mode_.c_str(), range_selection_mode_.c_str(), height_range_source_.c_str());
+    RCLCPP_INFO(
+      get_logger(),
+      "Fusion sync gate: tau_sync=%.3fs sigma_t=%.3fs artificial_detection_delay=%.3fs debug=%s",
+      max_abs_time_offset_s_, sigma_time_s_, artificial_detection_delay_s_,
+      sync_debug_topic_.c_str());
   }
 
 private:
@@ -177,6 +212,8 @@ private:
       declare_parameter<std::string>("selected_lidar_sector_topic", "/debug/selected_lidar_sector");
     semantic_debug_topic_ = declare_parameter<std::string>(
       "semantic_fusion_markers_topic", "/debug/semantic_fusion_markers");
+    sync_debug_topic_ =
+      declare_parameter<std::string>("sync_debug_topic", "/debug/semantic_fusion_sync");
     map_frame_id_ = declare_parameter<std::string>("map_frame_id", "map");
     base_frame_id_ = declare_parameter<std::string>("base_frame_id", "base_link");
     semantic_output_frame_id_ =
@@ -229,6 +266,10 @@ private:
     min_valid_beam_ratio_ = declare_parameter<double>("tau_valid_ratio", min_valid_beam_ratio_);
     max_abs_time_offset_s_ = declare_parameter<double>("max_abs_time_offset_s", 0.50);
     max_abs_time_offset_s_ = declare_parameter<double>("tau_sync", max_abs_time_offset_s_);
+    max_abs_time_offset_s_ = std::max(0.0, max_abs_time_offset_s_);
+    artificial_detection_delay_s_ =
+      declare_parameter<double>("artificial_detection_delay_s", 0.0);
+    artificial_detection_delay_s_ = std::max(0.0, artificial_detection_delay_s_);
 
     object_range_quantile_ = declare_parameter<double>("object_range_quantile", 0.20);
     other_range_quantile_ = declare_parameter<double>("other_range_quantile", 0.20);
@@ -274,6 +315,7 @@ private:
     sigma_alpha_score_rad_ = declare_parameter<double>("sigma_alpha_score", sigma_alpha_score_rad_);
     sigma_time_s_ = declare_parameter<double>("time_offset_sigma_s", 0.20);
     sigma_time_s_ = declare_parameter<double>("sigma_t", sigma_time_s_);
+    sigma_time_s_ = std::max(1.0e-6, sigma_time_s_);
     map_sigma_m_ = declare_parameter<double>("map_sigma_m", 2.0);
     min_final_confidence_ = declare_parameter<double>("min_final_confidence", 0.05);
     min_final_confidence_ = declare_parameter<double>("tau_g", min_final_confidence_);
@@ -413,11 +455,17 @@ private:
     const std_msgs::msg::Header & array_header)
   {
     const auto detection_stamp = chooseDetectionStamp(detection, array_header);
-    const double time_offset_s = computeTimeOffsetSeconds(detection_stamp, *latest_scan_);
+    const double raw_time_offset_s = computeTimeOffsetSeconds(detection_stamp, *latest_scan_);
+    const double time_offset_s = raw_time_offset_s - artificial_detection_delay_s_;
+    const double q_t = computeTemporalQuality(time_offset_s);
     if (std::abs(time_offset_s) > max_abs_time_offset_s_) {
+      publishSyncDebug(
+        detection, detection_stamp, raw_time_offset_s, time_offset_s, q_t, 0.0,
+        "rejected_tau_sync");
       std::ostringstream reason;
       reason << "sync offset " << time_offset_s << "s exceeds tau_sync="
-             << max_abs_time_offset_s_;
+             << max_abs_time_offset_s_ << " q_t=" << q_t
+             << " artificial_delay=" << artificial_detection_delay_s_;
       logReject(detection, reason.str());
       return;
     }
@@ -482,6 +530,9 @@ private:
       time_offset_s, covariance.trace());
 
     if (confidence_scores.g_final < min_final_confidence_) {
+      publishSyncDebug(
+        detection, detection_stamp, raw_time_offset_s, time_offset_s, confidence_scores.q_t,
+        confidence_scores.g_final, "rejected_low_confidence");
       std::ostringstream reason;
       reason << "g_final=" << confidence_scores.g_final << " below tau_g="
              << min_final_confidence_ << " q_rho=" << confidence_scores.q_rho
@@ -519,6 +570,9 @@ private:
     observations_pub_->publish(observation);
     ++accepted_count_;
 
+    publishSyncDebug(
+      detection, detection_stamp, raw_time_offset_s, time_offset_s, confidence_scores.q_t,
+      confidence_scores.g_final, "accepted");
     logAccepted(
       class_key, sector, range_stats, d_c, z_min, z_max, time_offset_s, confidence_scores,
       observation.header.frame_id);
@@ -951,12 +1005,18 @@ private:
     scores.q_alpha = std::exp(
       -(angular_width * angular_width) /
       (2.0 * sigma_alpha_score_rad_ * sigma_alpha_score_rad_ + eps));
-    scores.q_t = std::exp(
-      -(time_offset_s * time_offset_s) /
-      (2.0 * sigma_time_s_ * sigma_time_s_ + eps));
+    scores.q_t = computeTemporalQuality(time_offset_s);
     scores.g_o = detector_score * valid_ratio * scores.q_rho * scores.q_alpha * scores.q_t;
     scores.g_final = scores.g_o * std::exp(-trace_sigma / (map_sigma_m_ * map_sigma_m_ + eps));
     return scores;
+  }
+
+  double computeTemporalQuality(double time_offset_s) const
+  {
+    const double eps = 1.0e-9;
+    return std::exp(
+      -(time_offset_s * time_offset_s) /
+      (2.0 * sigma_time_s_ * sigma_time_s_ + eps));
   }
 
   bool classIn(
@@ -1005,6 +1065,41 @@ private:
       "rho_hat=%.3f d_C=%.3f z_min=%.3f z_max=%.3f confidence=%.3f frame=%s",
       class_key.c_str(), sector.indices.size(), range_stats.valid_ratio, range_stats.selected_range,
       d_c, z_min, z_max, confidence_scores.g_final, frame_id.c_str());
+  }
+
+  void publishSyncDebug(
+    const monolidar_25d_msgs::msg::Detection2D & detection,
+    const builtin_interfaces::msg::Time & detection_stamp,
+    double raw_time_offset_s,
+    double effective_time_offset_s,
+    double q_t,
+    double final_confidence,
+    const std::string & decision)
+  {
+    auto diagnostics = diagnostic_msgs::msg::DiagnosticArray();
+    diagnostics.header.stamp = stampIsZero(detection_stamp) ? now().to_msg() : detection_stamp;
+
+    auto status = diagnostic_msgs::msg::DiagnosticStatus();
+    status.name = "monolidar_25d_fusion/sync_gate";
+    status.hardware_id = "semantic_fusion_node";
+    status.level = decision == "accepted" ?
+      diagnostic_msgs::msg::DiagnosticStatus::OK :
+      diagnostic_msgs::msg::DiagnosticStatus::WARN;
+    status.message = decision;
+    status.values.push_back(keyValue("class_key", classKey(detection)));
+    status.values.push_back(keyValue("accepted", decision == "accepted"));
+    status.values.push_back(keyValue("q_t", q_t));
+    status.values.push_back(keyValue("time_offset_s", effective_time_offset_s));
+    status.values.push_back(keyValue("raw_time_offset_s", raw_time_offset_s));
+    status.values.push_back(keyValue("abs_time_offset_s", std::abs(effective_time_offset_s)));
+    status.values.push_back(keyValue("artificial_detection_delay_s", artificial_detection_delay_s_));
+    status.values.push_back(keyValue("tau_sync", max_abs_time_offset_s_));
+    status.values.push_back(keyValue("sigma_t", sigma_time_s_));
+    status.values.push_back(keyValue("final_confidence", final_confidence));
+    status.values.push_back(keyValue("accepted_count", accepted_count_));
+    status.values.push_back(keyValue("rejected_count", rejected_count_));
+    diagnostics.status.push_back(status);
+    sync_debug_pub_->publish(diagnostics);
   }
 
   void logReject(
@@ -1203,6 +1298,7 @@ private:
   std::string observations_topic_;
   std::string selected_sector_topic_;
   std::string semantic_debug_topic_;
+  std::string sync_debug_topic_;
   std::string map_frame_id_;
   std::string base_frame_id_;
   std::string semantic_output_frame_id_;
@@ -1231,6 +1327,7 @@ private:
   double max_bbox_angular_width_rad_{1.20};
   double min_valid_beam_ratio_{0.10};
   double max_abs_time_offset_s_{0.50};
+  double artificial_detection_delay_s_{0.0};
   double object_range_quantile_{0.20};
   double other_range_quantile_{0.20};
   double surface_range_quantile_{0.50};
@@ -1270,6 +1367,7 @@ private:
   rclcpp::Publisher<monolidar_25d_msgs::msg::SemanticObservation>::SharedPtr observations_pub_;
   rclcpp::Publisher<visualization_msgs::msg::MarkerArray>::SharedPtr selected_sector_pub_;
   rclcpp::Publisher<visualization_msgs::msg::MarkerArray>::SharedPtr debug_markers_pub_;
+  rclcpp::Publisher<diagnostic_msgs::msg::DiagnosticArray>::SharedPtr sync_debug_pub_;
   std::unique_ptr<tf2_ros::Buffer> tf_buffer_;
   std::shared_ptr<tf2_ros::TransformListener> tf_listener_;
 };

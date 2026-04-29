@@ -26,6 +26,8 @@ lidar_imu_slam_node:
     gyro_bias_static_abs_threshold_radps: 0.05
     min_imu_samples_per_scan: 2
     scan_time_fallback_s: 0.10
+    enable_deskew: true
+    deskew_mode: yaw_only_imu
 
     map_resolution_m: 0.08
     map_size_x_m: 12.0

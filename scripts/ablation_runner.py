@@ -33,8 +33,13 @@ SUMMARY_FIELDS = [
     "log_dir",
     "elapsed_wall_s",
     "bag_returncode",
+    "slam_returncode",
     "pipeline_returncode",
     "eval_returncode",
+    "latest_pose_error_m",
+    "latest_yaw_error_rad",
+    "rmse_pos_m",
+    "rmse_yaw_rad",
     "object_xy_error_m",
     "height_error_m",
     "semantic_precision",
@@ -46,6 +51,12 @@ SUMMARY_FIELDS = [
     "semantic_objects_lag_s",
     "semantic_objects_rate_hz",
     "semantic_observations_rate_hz",
+    "fusion_sync_count",
+    "fusion_sync_q_t_latest",
+    "fusion_sync_q_t_mean",
+    "fusion_sync_q_t_min",
+    "fusion_sync_time_offset_s",
+    "artificial_detection_delay_s",
 ]
 
 DEFAULT_EXCLUDE_TOPICS = [
@@ -61,6 +72,12 @@ DEFAULT_EXCLUDE_TOPICS = [
     "/debug/semantic_fusion_markers",
     "/debug/semantic_association",
     "/debug/semantic_memory_stats",
+    "/debug/semantic_fusion_sync",
+    "/debug/raw_scan_points",
+    "/debug/deskewed_scan",
+    "/debug/imu_yaw_prior",
+    "/debug/scan_matching_cost",
+    "/debug/hessian_condition",
     "/debug/color_detector_image",
     "/debug/oracle_detection_markers",
 ]
@@ -76,6 +93,7 @@ class RunResult:
     log_dir: Path
     elapsed_wall_s: float = 0.0
     bag_returncode: str = ""
+    slam_returncode: str = ""
     pipeline_returncode: str = ""
     eval_returncode: str = ""
     metrics: Optional[Dict[str, str]] = None
@@ -176,6 +194,7 @@ def bag_name_from_path(path: Path) -> str:
 def default_config_paths() -> List[Path]:
     bringup = workspace_root() / "src" / "monolidar_25d_bringup" / "config"
     return [
+        bringup / "lidar_imu_slam.yaml",
         bringup / "semantic_fusion.yaml",
         bringup / "semantic_memory.yaml",
         bringup / "eval.yaml",
@@ -304,6 +323,8 @@ def exclude_topics(params: Dict[str, Any]) -> List[str]:
     topics = list(DEFAULT_EXCLUDE_TOPICS)
     if bool_param(params.get("exclude_recorded_detections"), False):
         topics.append("/detections")
+    if bool_param(params.get("enable_slam"), False) or bool_param(params.get("exclude_recorded_odom"), False):
+        topics.extend(["/odom", "/map"])
     extra = params.get("extra_exclude_topics", [])
     if isinstance(extra, list):
         topics.extend(str(topic) for topic in extra)
@@ -347,15 +368,18 @@ def run_config(
 
     detector_mode = str(params.get("detector_mode", "none"))
     enable_memory = "true" if bool_param(params.get("enable_memory"), True) else "false"
+    enable_slam = bool_param(params.get("enable_slam"), False)
     world = str(params.get("world", args.world))
 
     start_time = time.monotonic()
     bag_proc: Optional[subprocess.Popen] = None
+    slam_proc: Optional[subprocess.Popen] = None
     pipeline_proc: Optional[subprocess.Popen] = None
     eval_proc: Optional[subprocess.Popen] = None
     status = "completed"
     reason = ""
     bag_rc = ""
+    slam_rc = ""
     pipeline_rc = ""
     eval_rc = ""
 
@@ -373,6 +397,18 @@ def run_config(
         topics_to_exclude = exclude_topics(params)
         if topics_to_exclude:
             bag_cmd.extend(["--exclude-topics", *topics_to_exclude])
+
+        slam_cmd = [
+            "ros2",
+            "run",
+            "monolidar_25d_slam",
+            "lidar_imu_slam_node",
+            "--ros-args",
+            "--params-file",
+            str(resolved_config),
+            "-p",
+            "use_sim_time:=true",
+        ]
 
         pipeline_cmd = [
             "ros2",
@@ -400,17 +436,28 @@ def run_config(
         ]
 
         append_runner_log(log_dir, f"bag_command={quote_command(bag_cmd)}")
+        if enable_slam:
+            append_runner_log(log_dir, f"slam_command={quote_command(slam_cmd)}")
         append_runner_log(log_dir, f"pipeline_command={quote_command(pipeline_cmd)}")
         append_runner_log(log_dir, f"eval_command={quote_command(eval_cmd)}")
 
         bag_proc = start_process("bag", bag_cmd, log_dir / "bag_play.log")
         time.sleep(min(0.5, max(0.0, args.start_delay_s * 0.25)))
+        if enable_slam:
+            slam_proc = start_process("slam", slam_cmd, log_dir / "slam.log")
         pipeline_proc = start_process("pipeline", pipeline_cmd, log_dir / "semantic_pipeline.log")
         eval_proc = start_process("eval", eval_cmd, log_dir / "evaluation.log")
 
         time.sleep(args.startup_check_s)
         early_failures = []
-        for name, proc in (("bag", bag_proc), ("pipeline", pipeline_proc), ("eval", eval_proc)):
+        for name, proc in (
+            ("bag", bag_proc),
+            ("slam", slam_proc),
+            ("pipeline", pipeline_proc),
+            ("eval", eval_proc),
+        ):
+            if proc is None:
+                continue
             code = proc.poll()
             if code is not None and name != "bag":
                 early_failures.append(f"{name} exited early with code {code}")
@@ -443,7 +490,9 @@ def run_config(
             time.sleep(args.settle_s)
             if status == "completed":
                 late_failures = []
-                for name, proc in (("pipeline", pipeline_proc), ("eval", eval_proc)):
+                for name, proc in (("slam", slam_proc), ("pipeline", pipeline_proc), ("eval", eval_proc)):
+                    if proc is None:
+                        continue
                     code = proc.poll() if proc is not None else None
                     if code not in (None, 0):
                         late_failures.append(f"{name} exited before shutdown with code {code}")
@@ -452,6 +501,7 @@ def run_config(
                     reason = "; ".join(late_failures)
                     append_runner_log(log_dir, reason)
     finally:
+        slam_rc = terminate_process(slam_proc)
         pipeline_rc = terminate_process(pipeline_proc)
         eval_rc = terminate_process(eval_proc)
         if bag_proc is not None and bag_proc.poll() is None:
@@ -475,6 +525,7 @@ def run_config(
         log_dir,
         elapsed_wall_s=elapsed,
         bag_returncode=bag_rc,
+        slam_returncode=slam_rc,
         pipeline_returncode=pipeline_rc,
         eval_returncode=eval_rc,
         metrics=metrics,
@@ -492,8 +543,13 @@ def summary_row(result: RunResult) -> Dict[str, str]:
         "log_dir": str(result.log_dir),
         "elapsed_wall_s": f"{result.elapsed_wall_s:.3f}" if result.elapsed_wall_s else "",
         "bag_returncode": result.bag_returncode,
+        "slam_returncode": result.slam_returncode,
         "pipeline_returncode": result.pipeline_returncode,
         "eval_returncode": result.eval_returncode,
+        "latest_pose_error_m": metrics.get("latest_pose_error_m", ""),
+        "latest_yaw_error_rad": metrics.get("latest_yaw_error_rad", ""),
+        "rmse_pos_m": metrics.get("rmse_pos_m", ""),
+        "rmse_yaw_rad": metrics.get("rmse_yaw_rad", ""),
         "object_xy_error_m": metrics.get("mean_object_error_m", ""),
         "height_error_m": metrics.get("mean_height_error_m", ""),
         "semantic_precision": metrics.get("precision", ""),
@@ -505,6 +561,12 @@ def summary_row(result: RunResult) -> Dict[str, str]:
         "semantic_objects_lag_s": metrics.get("semantic_objects_lag_s", ""),
         "semantic_objects_rate_hz": metrics.get("semantic_objects_rate_hz", ""),
         "semantic_observations_rate_hz": metrics.get("semantic_observations_rate_hz", ""),
+        "fusion_sync_count": metrics.get("fusion_sync_count", ""),
+        "fusion_sync_q_t_latest": metrics.get("fusion_sync_q_t_latest", ""),
+        "fusion_sync_q_t_mean": metrics.get("fusion_sync_q_t_mean", ""),
+        "fusion_sync_q_t_min": metrics.get("fusion_sync_q_t_min", ""),
+        "fusion_sync_time_offset_s": metrics.get("fusion_sync_time_offset_s", ""),
+        "artificial_detection_delay_s": metrics.get("artificial_detection_delay_s", ""),
     }
 
 

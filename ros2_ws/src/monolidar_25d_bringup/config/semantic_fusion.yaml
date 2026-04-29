@@ -14,6 +14,7 @@ semantic_fusion_node:
     tau_valid_ratio: 0.10
     tau_sync: 0.50
     sigma_t: 0.20
+    artificial_detection_delay_s: 0.0
     sigma_rho_score: 0.50
     sigma_alpha_score: 0.35
     tau_g: 0.05
@@ -67,4 +68,5 @@ semantic_fusion_node:
     debug_publish: true
     selected_lidar_sector_topic: /debug/selected_lidar_sector
     semantic_fusion_markers_topic: /debug/semantic_fusion_markers
+    sync_debug_topic: /debug/semantic_fusion_sync
     debug_marker_lifetime_s: 0.25

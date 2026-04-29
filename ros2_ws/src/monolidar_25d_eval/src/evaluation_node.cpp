@@ -4,6 +4,7 @@
 #include <cctype>
 #include <cstdint>
 #include <deque>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -182,6 +183,17 @@ std::string formatInt(std::int64_t value)
   return std::to_string(value);
 }
 
+double parseDoubleOrNan(const std::string & value)
+{
+  try {
+    std::size_t parsed = 0U;
+    const double result = std::stod(value, &parsed);
+    return parsed == value.size() ? result : std::numeric_limits<double>::quiet_NaN();
+  } catch (const std::exception &) {
+    return std::numeric_limits<double>::quiet_NaN();
+  }
+}
+
 diagnostic_msgs::msg::KeyValue kv(const std::string & key, const std::string & value)
 {
   auto out = diagnostic_msgs::msg::KeyValue();
@@ -216,6 +228,9 @@ public:
       create_subscription<monolidar_25d_msgs::msg::SemanticObjectArray>(
       gt_objects_topic_, 10,
       std::bind(&EvaluationNode::onGroundTruthObjects, this, std::placeholders::_1));
+    fusion_sync_sub_ = create_subscription<diagnostic_msgs::msg::DiagnosticArray>(
+      fusion_sync_debug_topic_, 50,
+      std::bind(&EvaluationNode::onFusionSyncDebug, this, std::placeholders::_1));
 
     metrics_pub_ = create_publisher<diagnostic_msgs::msg::DiagnosticArray>(metrics_topic_, 10);
     metrics_timer_ = create_wall_timer(
@@ -306,6 +321,8 @@ private:
     gt_objects_topic_ =
       declare_parameter<std::string>("ground_truth_objects_topic", "/sim/ground_truth/objects");
     metrics_topic_ = declare_parameter<std::string>("metrics_topic", "/metrics");
+    fusion_sync_debug_topic_ =
+      declare_parameter<std::string>("fusion_sync_debug_topic", "/debug/semantic_fusion_sync");
     output_csv_ = declare_parameter<std::string>("output_csv", "results/eval_metrics.csv");
 
     tau_gt_match_m_ = positiveParameter("tau_gt_match", 0.75, 0.01);
@@ -370,7 +387,9 @@ private:
       << "mean_observation_spatial_std_m,max_observation_spatial_std_m,"
       << "mean_observation_height_std_m,"
       << "semantic_objects_rate_hz,semantic_observations_rate_hz,odom_rate_hz,"
-      << "gt_objects_rate_hz,gt_robot_rate_hz,semantic_objects_lag_s\n";
+      << "gt_objects_rate_hz,gt_robot_rate_hz,semantic_objects_lag_s,"
+      << "fusion_sync_count,fusion_sync_q_t_latest,fusion_sync_q_t_mean,"
+      << "fusion_sync_q_t_min,fusion_sync_time_offset_s,artificial_detection_delay_s\n";
   }
 
   void onSemanticObjects(
@@ -416,6 +435,42 @@ private:
   {
     latest_gt_objects_ = msg;
     gt_objects_rate_.tick(now());
+  }
+
+  void onFusionSyncDebug(const diagnostic_msgs::msg::DiagnosticArray::SharedPtr msg)
+  {
+    for (const auto & status : msg->status) {
+      const double q_t = valueAsDouble(status, "q_t");
+      if (!std::isfinite(q_t)) {
+        continue;
+      }
+
+      ++fusion_sync_count_;
+      latest_fusion_sync_q_t_ = q_t;
+      fusion_sync_q_t_sum_ += q_t;
+      fusion_sync_q_t_min_ = std::min(fusion_sync_q_t_min_, q_t);
+
+      const double time_offset = valueAsDouble(status, "time_offset_s");
+      if (std::isfinite(time_offset)) {
+        latest_fusion_sync_time_offset_s_ = time_offset;
+      }
+      const double artificial_delay = valueAsDouble(status, "artificial_detection_delay_s");
+      if (std::isfinite(artificial_delay)) {
+        latest_artificial_detection_delay_s_ = artificial_delay;
+      }
+    }
+  }
+
+  double valueAsDouble(
+    const diagnostic_msgs::msg::DiagnosticStatus & status,
+    const std::string & key) const
+  {
+    for (const auto & value : status.values) {
+      if (value.key == key) {
+        return parseDoubleOrNan(value.value);
+      }
+    }
+    return std::numeric_limits<double>::quiet_NaN();
   }
 
   double messageLag(const builtin_interfaces::msg::Time & stamp) const
@@ -649,6 +704,14 @@ private:
     return std::sqrt(yaw_error_sum_sq_ / static_cast<double>(pose_sample_count_));
   }
 
+  double fusionSyncQtMean() const
+  {
+    if (fusion_sync_count_ == 0U) {
+      return std::numeric_limits<double>::quiet_NaN();
+    }
+    return fusion_sync_q_t_sum_ / static_cast<double>(fusion_sync_count_);
+  }
+
   static double mean(const std::vector<double> & values)
   {
     if (values.empty()) {
@@ -726,6 +789,12 @@ private:
     status.values.push_back(kv("semantic_objects_rate_hz", formatDouble(objects_rate_.rate(current))));
     status.values.push_back(kv("semantic_observations_rate_hz", formatDouble(observations_rate_.rate(current))));
     status.values.push_back(kv("semantic_objects_lag_s", formatDouble(latest_objects_lag_s_)));
+    status.values.push_back(kv("fusion_sync_count", formatInt(static_cast<std::int64_t>(fusion_sync_count_))));
+    status.values.push_back(kv("fusion_sync_q_t_latest", formatDouble(latest_fusion_sync_q_t_)));
+    status.values.push_back(kv("fusion_sync_q_t_mean", formatDouble(fusionSyncQtMean())));
+    status.values.push_back(kv("fusion_sync_q_t_min", formatDouble(fusion_sync_q_t_min_)));
+    status.values.push_back(kv("fusion_sync_time_offset_s", formatDouble(latest_fusion_sync_time_offset_s_)));
+    status.values.push_back(kv("artificial_detection_delay_s", formatDouble(latest_artificial_detection_delay_s_)));
     diagnostics.status.push_back(status);
     metrics_pub_->publish(diagnostics);
 
@@ -799,7 +868,13 @@ private:
          << formatDouble(odom_rate_.rate(current)) << ','
          << formatDouble(gt_objects_rate_.rate(current)) << ','
          << formatDouble(gt_robot_rate_.rate(current)) << ','
-         << formatDouble(latest_objects_lag_s_) << '\n';
+         << formatDouble(latest_objects_lag_s_) << ','
+         << fusion_sync_count_ << ','
+         << formatDouble(latest_fusion_sync_q_t_) << ','
+         << formatDouble(fusionSyncQtMean()) << ','
+         << formatDouble(fusion_sync_q_t_min_) << ','
+         << formatDouble(latest_fusion_sync_time_offset_s_) << ','
+         << formatDouble(latest_artificial_detection_delay_s_) << '\n';
     csv_.flush();
   }
 
@@ -809,6 +884,7 @@ private:
   std::string gt_robot_topic_;
   std::string gt_objects_topic_;
   std::string metrics_topic_;
+  std::string fusion_sync_debug_topic_;
   std::string output_csv_;
   double tau_gt_match_m_{0.75};
   double pose_pair_max_dt_s_{0.20};
@@ -824,6 +900,7 @@ private:
   rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr odom_sub_;
   rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr gt_robot_sub_;
   rclcpp::Subscription<monolidar_25d_msgs::msg::SemanticObjectArray>::SharedPtr gt_objects_sub_;
+  rclcpp::Subscription<diagnostic_msgs::msg::DiagnosticArray>::SharedPtr fusion_sync_sub_;
   rclcpp::Publisher<diagnostic_msgs::msg::DiagnosticArray>::SharedPtr metrics_pub_;
   rclcpp::TimerBase::SharedPtr metrics_timer_;
 
@@ -845,6 +922,12 @@ private:
   double latest_pose_error_m_{std::numeric_limits<double>::quiet_NaN()};
   double latest_yaw_error_rad_{std::numeric_limits<double>::quiet_NaN()};
   double latest_objects_lag_s_{std::numeric_limits<double>::quiet_NaN()};
+  std::uint64_t fusion_sync_count_{0};
+  double fusion_sync_q_t_sum_{0.0};
+  double latest_fusion_sync_q_t_{std::numeric_limits<double>::quiet_NaN()};
+  double fusion_sync_q_t_min_{std::numeric_limits<double>::infinity()};
+  double latest_fusion_sync_time_offset_s_{std::numeric_limits<double>::quiet_NaN()};
+  double latest_artificial_detection_delay_s_{std::numeric_limits<double>::quiet_NaN()};
   bool missing_gt_warning_emitted_{false};
   rclcpp::Time steady_start_time_{rclcpp::Clock(RCL_STEADY_TIME).now()};
   std::ofstream csv_;

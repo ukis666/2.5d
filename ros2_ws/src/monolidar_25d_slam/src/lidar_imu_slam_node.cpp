@@ -89,6 +89,8 @@ struct DeskewedScan
   std::vector<Point2> deskewed_points_base;
   std::vector<double> ranges;
   double valid_ratio{0.0};
+  double max_abs_delta_yaw_rad{0.0};
+  bool deskew_enabled{true};
 };
 
 struct ScanMatchResult
@@ -740,13 +742,14 @@ public:
 
     RCLCPP_INFO(
       get_logger(),
-      "LiDAR-IMU SLAM skeleton started. scan=%s imu=%s odom=%s map=%s frame=%s -> %s",
+      "LiDAR-IMU SLAM skeleton started. scan=%s imu=%s odom=%s map=%s frame=%s -> %s deskew=%s",
       scan_topic_.c_str(),
       imu_topic_.c_str(),
       odom_topic_.c_str(),
       map_topic_.c_str(),
       map_frame_id_.c_str(),
-      odom_frame_id_.c_str());
+      odom_frame_id_.c_str(),
+      boolString(enable_deskew_).c_str());
   }
 
 private:
@@ -780,6 +783,8 @@ private:
     declare_parameter<double>("gyro_bias_static_abs_threshold_radps", 0.05);
     declare_parameter<int>("min_imu_samples_per_scan", 2);
     declare_parameter<double>("scan_time_fallback_s", 0.10);
+    declare_parameter<bool>("enable_deskew", true);
+    declare_parameter<std::string>("deskew_mode", "auto");
 
     declare_parameter<double>("map_resolution_m", 0.08);
     declare_parameter<double>("map_size_x_m", 12.0);
@@ -840,6 +845,17 @@ private:
       get_parameter("gyro_bias_static_abs_threshold_radps").as_double();
     min_imu_samples_per_scan_ = get_parameter("min_imu_samples_per_scan").as_int();
     scan_time_fallback_s_ = get_parameter("scan_time_fallback_s").as_double();
+    enable_deskew_ = get_parameter("enable_deskew").as_bool();
+    const std::string deskew_mode = get_parameter("deskew_mode").as_string();
+    if (deskew_mode == "none") {
+      enable_deskew_ = false;
+    } else if (deskew_mode == "yaw_only_imu" || deskew_mode == "yaw_only" || deskew_mode == "imu") {
+      enable_deskew_ = true;
+    } else if (deskew_mode != "auto") {
+      RCLCPP_WARN(
+        get_logger(), "Unsupported deskew_mode='%s'; using enable_deskew=%s",
+        deskew_mode.c_str(), boolString(enable_deskew_).c_str());
+    }
 
     map_resolution_m_ = get_parameter("map_resolution_m").as_double();
     map_size_x_m_ = get_parameter("map_size_x_m").as_double();
@@ -1058,6 +1074,7 @@ private:
     result.raw_points_base.reserve(scan.ranges.size());
     result.deskewed_points_base.reserve(scan.ranges.size());
     result.ranges.reserve(scan.ranges.size());
+    result.deskew_enabled = enable_deskew_;
 
     const float range_min = static_cast<float>(
       min_range_override_m_ > 0.0 ? min_range_override_m_ : scan.range_min);
@@ -1082,7 +1099,9 @@ private:
 
       const double t_i_offset = static_cast<double>(i) * timing.time_increment_s;
       const double reference_offset = 0.5 * timing.scan_duration_s;
-      const double delta_psi = corrected_yaw_rate * (t_i_offset - reference_offset);
+      const double delta_psi = enable_deskew_ ?
+        corrected_yaw_rate * (t_i_offset - reference_offset) :
+        0.0;
       const double c = std::cos(delta_psi);
       const double s = std::sin(delta_psi);
       const Point2 deskewed{c * raw.x - s * raw.y, s * raw.x + c * raw.y};
@@ -1090,6 +1109,8 @@ private:
       result.raw_points_base.push_back(raw);
       result.deskewed_points_base.push_back(deskewed);
       result.ranges.push_back(static_cast<double>(range));
+      result.max_abs_delta_yaw_rad =
+        std::max(result.max_abs_delta_yaw_rad, std::abs(delta_psi));
       ++valid_count;
     }
 
@@ -1344,6 +1365,8 @@ private:
     status.values.push_back(keyValue("imu_weak", boolString(health.imu_weak)));
     status.values.push_back(keyValue("bad_hessian", boolString(health.bad_hessian)));
     status.values.push_back(keyValue("map_updated", boolString(map_updated)));
+    status.values.push_back(keyValue("enable_deskew", boolString(deskewed.deskew_enabled)));
+    status.values.push_back(keyValue("max_abs_deskew_delta_yaw_rad", deskewed.max_abs_delta_yaw_rad));
     status.values.push_back(keyValue("valid_beam_ratio", deskewed.valid_ratio));
     status.values.push_back(keyValue("valid_beams", static_cast<int>(deskewed.deskewed_points_base.size())));
     status.values.push_back(keyValue("imu_samples_in_scan", imu_summary.sample_count));
@@ -1428,6 +1451,7 @@ private:
   double gyro_bias_static_abs_threshold_radps_{0.05};
   int min_imu_samples_per_scan_{2};
   double scan_time_fallback_s_{0.10};
+  bool enable_deskew_{true};
 
   double map_resolution_m_{0.08};
   double map_size_x_m_{12.0};
