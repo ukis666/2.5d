@@ -36,8 +36,12 @@ Detector quality directly affects the semantic map.
   oracle-assisted.
 - `color` detections are controlled-simulation image detections and are useful
   for deterministic camera-only validation; they are not a general detector.
-- Real image detector results must be reported separately from oracle and color
-  detector results.
+- `yolo_surface` is optional detector aggregation for YOLO object detections
+  plus image-only structural surface cues. It is useful for Gazebo wall/door
+  validation and can be replaced by a trained segmentation detector later; it
+  must not be reported as a final learned surface detector.
+- Real image detector results must be reported separately from oracle, color,
+  and `yolo_surface` detector results.
 
 ## Pre-SLAM Versus Real SLAM
 

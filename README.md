@@ -28,7 +28,8 @@ The fixed-height LiDAR extrusion mapper is a baseline/debug visualization only.
 
 - A ROS 2 Jazzy package layout for reproducible semantic 2.5D mapping work.
 - A Gazebo validation harness with monocular camera, IMU, and 2D LiDAR topics.
-- Explicit dummy, oracle/debug, color-based, and YOLO ONNX detector modes.
+- Explicit dummy, oracle/debug, color-based, YOLO ONNX, and YOLO+surface
+  aggregation detector modes.
 - Camera bbox/mask to LiDAR-sector fusion that publishes semantic observations.
 - Spatial-hash semantic memory and marker output from semantic observations.
 - A height-aware semantic renderer that uses semantic object height bands.
@@ -154,6 +155,18 @@ observations, semantic objects, or evaluation topics. Oracle mode is only for
 geometry/fusion validation; color mode is controlled simulation validation from
 camera pixels.
 
+`detector_mode:=yolo_surface` keeps YOLO on `/detections/yolo`, starts the
+camera-only color/surface detector on `/detections/surface`, and merges both
+streams through `detector_aggregator_node.py` into the canonical `/detections`
+topic. Runtime remains image-only when both input detectors consume only
+`/camera/image_raw` and `/camera/camera_info`. This optional mode is useful for
+Gazebo structural-surface validation because YOLO object categories are weak for
+walls and doors unless custom trained; the surface input can later be replaced
+by a trained segmentation detector. The aggregator normalizes classes, applies
+per-class NMS by default, and publishes detector-source counts on
+`/debug/detector_aggregator_stats` because the detection message has no source
+field.
+
 ## Run Oracle Detector
 
 The oracle detector is opt-in, simulation/debug only, and publishes detections
@@ -268,6 +281,16 @@ ros2 launch monolidar_25d_bringup full_sim.launch.py \
   world:=height_test detector_mode:=yolo use_sim_time:=true rviz:=true
 ```
 
+Optional YOLO plus structural surface aggregation:
+
+```bash
+source /opt/ros/jazzy/setup.bash
+cd /home/uki/codex_ws/2_5d/ros2_ws
+source install/setup.bash
+ros2 launch monolidar_25d_bringup full_sim.launch.py \
+  world:=height_test detector_mode:=yolo_surface use_sim_time:=true rviz:=true
+```
+
 Supported ONNX outputs are Ultralytics YOLOv8/YOLOv11 raw detect tensors
 `[1, 4+C, N]` or `[1, N, 4+C]`, and post-NMS tensors `[1, N, 6]`/`[N, 6]` with
 `x1, y1, x2, y2, score, class_id`. The configured `class_map_yaml` order must
@@ -279,6 +302,7 @@ Debug outputs:
 ```text
 /debug/yolo_detector_image
 /debug/yolo_stats
+/debug/detector_aggregator_stats
 ```
 
 ## Run Semantic Fusion

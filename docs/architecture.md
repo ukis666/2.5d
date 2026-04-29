@@ -26,6 +26,8 @@ flow runnable until the real LiDAR-IMU SLAM slice owns localization.
 | `DF-SLAM_2D(...)` | `monolidar_25d_slam/lidar_imu_slam_node` | deskewed scan state | `/map`, `map -> odom`, `/diagnostics` | Narrow implementation slice, not a final validated SLAM claim. |
 | `Det(I)` dummy | `monolidar_25d_perception/dummy_detector_node.py` | timer only | `/detections` | Smoke-test only. |
 | `Det(I)` color | `monolidar_25d_perception/color_surface_detector_node.py` | `/camera/image_raw`, `/camera/camera_info` | `/detections`, `/debug/color_detector_image` | Controlled simulation detector; image-only, not learned. |
+| `Det(I)` YOLO | `monolidar_25d_perception/yolo_detector_node.py` | `/camera/image_raw`, `/camera/camera_info` | `/detections` or `/detections/yolo` in aggregation mode, `/debug/yolo_stats` | Optional image-only ONNX detector. |
+| `Det(I)` YOLO+surface aggregation | `monolidar_25d_perception/detector_aggregator_node.py` | `/detections/yolo`, `/detections/surface`, optional `/detections/color` | `/detections`, `/debug/detector_aggregator_stats` | Optional image-only runtime merger when input detectors are image-only; useful for Gazebo structural-surface validation. |
 | `Det(I)` oracle | `monolidar_25d_perception/oracle_detector_node.py` | `/camera/camera_info`, TF, controlled-world object config | `/detections`, `/debug/oracle_detection_markers` | Simulation/debug only; opt-in. |
 | `CameraLiDARSectorFuse(...)` | `monolidar_25d_fusion/semantic_fusion_node` | `/detections`, `/scan`, `/camera/camera_info`, TF | `/semantic_observations`, fusion debug topics | Active vertical slice. |
 | `SpatialMemory(...)` | `monolidar_25d_memory/semantic_memory_node` | `/semantic_observations` | `/semantic_objects`, `/semantic_markers`, memory debug topics | Active vertical slice. |
@@ -154,7 +156,12 @@ keep manually aligned class lists because the C++ nodes currently consume ROS
 parameters rather than parsing the taxonomy YAML directly. This duplication is
 intentional for the current slice to avoid adding a new C++ YAML dependency.
 
-The planned YOLO detector must consume only `/camera/image_raw` and
-`/camera/camera_info` at runtime and publish the same canonical `/detections`
-message contract. The oracle detector is limited to geometry/fusion validation,
-and the color detector is limited to controlled simulation validation.
+The YOLO detector consumes only `/camera/image_raw` and `/camera/camera_info`
+at runtime and publishes the same canonical detection contract. In
+`detector_mode:=yolo_surface`, YOLO publishes to `/detections/yolo`, the
+color/surface detector publishes to `/detections/surface`, and the detector
+aggregator publishes the canonical `/detections` stream after class
+normalization and NMS. This remains image-only at runtime when both input
+detectors are image-only. The oracle detector is limited to geometry/fusion
+validation, and the color detector is limited to controlled simulation
+validation.

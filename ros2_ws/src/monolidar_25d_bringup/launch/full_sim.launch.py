@@ -83,7 +83,8 @@ def generate_launch_description():
                 "detector_mode",
                 default_value="dummy",
                 description=(
-                    "Detector mode for the semantic pipeline. Supported: dummy, color, oracle, yolo, none."
+                    "Detector mode for the semantic pipeline. Supported: dummy, color, "
+                    "oracle, yolo, yolo_surface, none."
                 ),
             ),
             DeclareLaunchArgument(
@@ -109,8 +110,9 @@ def generate_launch_description():
                     [bringup_share, "config", "yolo_detector.yaml"]
                 ),
                 description=(
-                    "Runtime YOLO ONNX config for detector_mode:=yolo. The node consumes "
-                    "only /camera/image_raw and /camera/camera_info."
+                    "Runtime YOLO ONNX config for detector_mode:=yolo and "
+                    "detector_mode:=yolo_surface. The node consumes only "
+                    "/camera/image_raw and /camera/camera_info."
                 ),
             ),
             DeclareLaunchArgument(
