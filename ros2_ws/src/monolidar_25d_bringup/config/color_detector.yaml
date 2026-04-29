@@ -1,0 +1,57 @@
+# Simulation-only deterministic color segmentation for controlled Gazebo worlds.
+# This file is parsed by color_surface_detector_node.py through its config_path
+# parameter; it is not a learned detector config and it must not consume Gazebo
+# ground truth. HSV hue values use OpenCV's 0..179 scale.
+color_surface_detector_node:
+  color_classes:
+    - name: red_low_wall
+      class_id: low_wall
+      class_label: low_wall
+      score: 0.88
+      tau_area_min: 180
+      debug_rgb: [255, 48, 48]
+      hsv_ranges:
+        - min: [0, 70, 45]
+          max: [12, 255, 255]
+        - min: [168, 70, 45]
+          max: [179, 255, 255]
+
+    - name: green_chair_or_surface
+      class_id: chair
+      class_label: chair
+      score: 0.86
+      tau_area_min: 180
+      debug_rgb: [48, 220, 72]
+      hsv_ranges:
+        - min: [38, 60, 45]
+          max: [92, 255, 255]
+
+    - name: blue_surface
+      class_id: wall
+      class_label: wall
+      score: 0.86
+      tau_area_min: 180
+      debug_rgb: [64, 128, 255]
+      hsv_ranges:
+        - min: [96, 60, 45]
+          max: [132, 255, 255]
+
+    - name: yellow_table
+      class_id: table
+      class_label: table
+      score: 0.86
+      tau_area_min: 160
+      debug_rgb: [255, 216, 56]
+      hsv_ranges:
+        - min: [18, 55, 50]
+          max: [42, 255, 255]
+
+    - name: magenta_box_or_cabinet
+      class_id: box
+      class_label: box
+      score: 0.86
+      tau_area_min: 160
+      debug_rgb: [255, 64, 220]
+      hsv_ranges:
+        - min: [138, 45, 45]
+          max: [168, 255, 255]

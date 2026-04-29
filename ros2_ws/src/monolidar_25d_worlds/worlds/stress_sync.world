@@ -1,0 +1,230 @@
+<?xml version="1.0"?>
+<sdf version="1.9">
+  <world name="stress_sync">
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+    <plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu"/>
+
+    <gravity>0 0 -9.80665</gravity>
+    <magnetic_field>6.0e-6 2.3e-5 -4.2e-5</magnetic_field>
+    <atmosphere type="adiabatic"/>
+
+    <light name="sun" type="directional">
+      <cast_shadows>true</cast_shadows>
+      <pose>0 0 5 0 0 0</pose>
+      <diffuse>0.82 0.82 0.82 1</diffuse>
+      <specular>0.2 0.2 0.2 1</specular>
+      <attenuation>
+        <range>1000</range>
+        <constant>0.9</constant>
+        <linear>0.01</linear>
+        <quadratic>0.001</quadratic>
+      </attenuation>
+      <direction>-0.6 0.1 -1</direction>
+    </light>
+
+    <model name="floor">
+      <static>true</static>
+      <pose>0 0 -0.05 0 0 0</pose>
+      <link name="floor_link">
+        <collision name="collision">
+          <geometry>
+            <box>
+              <size>5.0 5.0 0.1</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>5.0 5.0 0.1</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.48 0.49 0.49 1</ambient>
+            <diffuse>0.48 0.49 0.49 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="near_wall_north">
+      <static>true</static>
+      <pose>0 2.5 1.1 0 0 0</pose>
+      <link name="wall_link">
+        <collision name="collision">
+          <geometry>
+            <box>
+              <size>5.0 0.1 2.2</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="wall_visual">
+          <geometry>
+            <box>
+              <size>5.0 0.1 2.2</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.74 0.76 0.78 1</ambient>
+            <diffuse>0.74 0.76 0.78 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="near_wall_south">
+      <static>true</static>
+      <pose>0 -2.5 1.1 0 0 0</pose>
+      <link name="wall_link">
+        <collision name="collision">
+          <geometry>
+            <box>
+              <size>5.0 0.1 2.2</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="wall_visual">
+          <geometry>
+            <box>
+              <size>5.0 0.1 2.2</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.74 0.76 0.78 1</ambient>
+            <diffuse>0.74 0.76 0.78 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="near_wall_east">
+      <static>true</static>
+      <pose>2.5 0 1.1 0 0 0</pose>
+      <link name="wall_link">
+        <collision name="collision">
+          <geometry>
+            <box>
+              <size>0.1 5.0 2.2</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="wall_visual">
+          <geometry>
+            <box>
+              <size>0.1 5.0 2.2</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.70 0.72 0.74 1</ambient>
+            <diffuse>0.70 0.72 0.74 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="near_wall_west">
+      <static>true</static>
+      <pose>-2.5 0 1.1 0 0 0</pose>
+      <link name="wall_link">
+        <collision name="collision">
+          <geometry>
+            <box>
+              <size>0.1 5.0 2.2</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="wall_visual">
+          <geometry>
+            <box>
+              <size>0.1 5.0 2.2</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.70 0.72 0.74 1</ambient>
+            <diffuse>0.70 0.72 0.74 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="semantic_sync_pillar_red">
+      <static>true</static>
+      <pose>1.1 0.35 0.60 0 0 0</pose>
+      <link name="pillar_link">
+        <collision name="collision">
+          <geometry>
+            <box>
+              <size>0.22 0.22 1.20</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="semantic_label_sync_pillar_red">
+          <geometry>
+            <box>
+              <size>0.22 0.22 1.20</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.92 0.05 0.05 1</ambient>
+            <diffuse>0.92 0.05 0.05 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="semantic_sync_pillar_green">
+      <static>true</static>
+      <pose>-0.7 1.0 0.60 0 0 0</pose>
+      <link name="pillar_link">
+        <collision name="collision">
+          <geometry>
+            <box>
+              <size>0.26 0.26 1.20</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="semantic_label_sync_pillar_green">
+          <geometry>
+            <box>
+              <size>0.26 0.26 1.20</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.04 0.70 0.18 1</ambient>
+            <diffuse>0.04 0.70 0.18 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="semantic_sync_barrier_blue">
+      <static>true</static>
+      <pose>0.0 -1.25 0.40 0 0 0.35</pose>
+      <link name="barrier_link">
+        <collision name="collision">
+          <geometry>
+            <box>
+              <size>1.20 0.16 0.80</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="semantic_label_sync_barrier_blue">
+          <geometry>
+            <box>
+              <size>1.20 0.16 0.80</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.04 0.18 0.85 1</ambient>
+            <diffuse>0.04 0.18 0.85 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+  </world>
+</sdf>

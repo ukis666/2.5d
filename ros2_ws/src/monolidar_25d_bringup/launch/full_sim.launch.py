@@ -2,7 +2,7 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, LogInfo, TimerAction
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
+from launch.substitutions import LaunchConfiguration, PathJoinSubstitution, PythonExpression
 from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
 
@@ -11,6 +11,10 @@ def generate_launch_description():
     use_sim_time = LaunchConfiguration("use_sim_time")
     world = LaunchConfiguration("world")
     detector_mode = LaunchConfiguration("detector_mode")
+    oracle_objects_config = LaunchConfiguration("oracle_objects_config")
+    color_detector_config = LaunchConfiguration("color_detector_config")
+    slam_mode = LaunchConfiguration("slam_mode")
+    slam_config = LaunchConfiguration("slam_config")
     rviz = LaunchConfiguration("rviz")
     pre_slam_static_map_tf = LaunchConfiguration("pre_slam_static_map_tf")
 
@@ -24,11 +28,38 @@ def generate_launch_description():
     spawn_robot_launch = PathJoinSubstitution(
         [bringup_share, "launch", "spawn_robot.launch.py"]
     )
+    bridge_config = PathJoinSubstitution(
+        [bringup_share, "config", "gz_bridge.yaml"]
+    )
+    bridge_no_odom_config = PathJoinSubstitution(
+        [bringup_share, "config", "gz_bridge_no_odom.yaml"]
+    )
     semantic_pipeline_launch = PathJoinSubstitution(
         [bringup_share, "launch", "semantic_pipeline.launch.py"]
     )
+    geometry_25d_launch = PathJoinSubstitution(
+        [bringup_share, "launch", "geometry_25d.launch.py"]
+    )
     rviz_config = PathJoinSubstitution(
         [bringup_share, "rviz", "semantic_25d.rviz"]
+    )
+    default_slam_config = PathJoinSubstitution(
+        [bringup_share, "config", "lidar_imu_slam.yaml"]
+    )
+    real_slam_mode = PythonExpression(
+        ["'", slam_mode, "' in ['lidar_imu', 'real_slam']"]
+    )
+    pre_slam_tf_enabled = PythonExpression(
+        [
+            "'",
+            pre_slam_static_map_tf,
+            "'.lower() == 'true' and '",
+            slam_mode,
+            "' not in ['lidar_imu', 'real_slam']",
+        ]
+    )
+    not_real_slam_mode = PythonExpression(
+        ["'", slam_mode, "' not in ['lidar_imu', 'real_slam']"]
     )
 
     return LaunchDescription(
@@ -41,12 +72,47 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 "world",
                 default_value=default_world,
-                description="Gazebo world file to load.",
+                description=(
+                    "Gazebo world name or file to load. Supported names: "
+                    "empty_room, height_test, furniture_room, dynamic_room, stress_sync."
+                ),
             ),
             DeclareLaunchArgument(
                 "detector_mode",
                 default_value="dummy",
-                description="Detector mode for the semantic pipeline. Supported now: dummy.",
+                description=(
+                    "Detector mode for the semantic pipeline. Supported: dummy, color, oracle, none."
+                ),
+            ),
+            DeclareLaunchArgument(
+                "oracle_objects_config",
+                default_value="",
+                description=(
+                    "Optional controlled-world object JSON for detector_mode:=oracle. Empty "
+                    "selects a built-in config by world name when available."
+                ),
+            ),
+            DeclareLaunchArgument(
+                "color_detector_config",
+                default_value=PathJoinSubstitution(
+                    [bringup_share, "config", "color_detector.yaml"]
+                ),
+                description=(
+                    "Simulation-only HSV/RGB threshold config for detector_mode:=color."
+                ),
+            ),
+            DeclareLaunchArgument(
+                "slam_mode",
+                default_value="pre_slam",
+                description=(
+                    "SLAM mode. pre_slam preserves the temporary static map->odom TF; "
+                    "lidar_imu starts the LiDAR-IMU SLAM skeleton and owns map->odom."
+                ),
+            ),
+            DeclareLaunchArgument(
+                "slam_config",
+                default_value=default_slam_config,
+                description="Parameter YAML for slam_mode:=lidar_imu.",
             ),
             DeclareLaunchArgument(
                 "rviz",
@@ -73,12 +139,24 @@ def generate_launch_description():
                 actions=[
                     IncludeLaunchDescription(
                         PythonLaunchDescriptionSource(spawn_robot_launch),
-                        launch_arguments={"use_sim_time": use_sim_time}.items(),
-                    )
+                        launch_arguments={
+                            "use_sim_time": use_sim_time,
+                            "bridge_config": bridge_config,
+                        }.items(),
+                        condition=IfCondition(not_real_slam_mode),
+                    ),
+                    IncludeLaunchDescription(
+                        PythonLaunchDescriptionSource(spawn_robot_launch),
+                        launch_arguments={
+                            "use_sim_time": use_sim_time,
+                            "bridge_config": bridge_no_odom_config,
+                        }.items(),
+                        condition=IfCondition(real_slam_mode),
+                    ),
                 ],
             ),
             LogInfo(
-                condition=IfCondition(pre_slam_static_map_tf),
+                condition=IfCondition(pre_slam_tf_enabled),
                 msg=(
                     "Pre-SLAM visualization: publishing identity static TF map -> odom. "
                     "Disable pre_slam_static_map_tf when SLAM owns map -> odom."
@@ -107,7 +185,25 @@ def generate_launch_description():
                     "odom",
                 ],
                 parameters=[{"use_sim_time": use_sim_time}],
-                condition=IfCondition(pre_slam_static_map_tf),
+                condition=IfCondition(pre_slam_tf_enabled),
+                output="screen",
+            ),
+            LogInfo(
+                condition=IfCondition(real_slam_mode),
+                msg=(
+                    "LiDAR-IMU SLAM mode: starting lidar_imu_slam_node and leaving "
+                    "/odom unbridged from Gazebo."
+                ),
+            ),
+            Node(
+                package="monolidar_25d_slam",
+                executable="lidar_imu_slam_node",
+                name="lidar_imu_slam_node",
+                parameters=[
+                    slam_config,
+                    {"use_sim_time": use_sim_time},
+                ],
+                condition=IfCondition(real_slam_mode),
                 output="screen",
             ),
             IncludeLaunchDescription(
@@ -115,6 +211,19 @@ def generate_launch_description():
                 launch_arguments={
                     "use_sim_time": use_sim_time,
                     "detector_mode": detector_mode,
+                    "world": world,
+                    "oracle_objects_config": oracle_objects_config,
+                    "color_detector_config": color_detector_config,
+                }.items(),
+            ),
+            IncludeLaunchDescription(
+                PythonLaunchDescriptionSource(geometry_25d_launch),
+                launch_arguments={
+                    "use_sim_time": use_sim_time,
+                    "start_baseline_mapper": "true",
+                    "start_semantic_renderer": PythonExpression(
+                        ["'", detector_mode, "' != 'none'"]
+                    ),
                 }.items(),
             ),
             Node(

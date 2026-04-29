@@ -1,0 +1,72 @@
+semantic_fusion_node:
+  ros__parameters:
+    theta_C: 0.0
+    theta_L: 0.0
+    s_u: -1.0
+    beta_C: 0.0
+    beta_B: 0.0
+    h_C: 0.17
+    camera_center_base_xy: [0.17, 0.0]
+    H_room: 2.4
+
+    tau_det: 0.20
+    tau_area_min: 64
+    tau_valid_ratio: 0.10
+    tau_sync: 0.50
+    sigma_t: 0.20
+    artificial_detection_delay_s: 0.0
+    sigma_rho_score: 0.50
+    sigma_alpha_score: 0.35
+    tau_g: 0.05
+
+    sector_mode: "bbox"
+    range_selection_mode: "quantile"
+    object_range_quantile: 0.20
+    other_range_quantile: 0.20
+    surface_range_quantile: 0.50
+    height_range_source: "camera_distance"
+    tau_rho_cluster: 0.35
+
+    range_sensor_stddev_m: 0.02
+    range_quantile_stddev_m: 0.03
+    beam_angle_stddev_rad: 0.00436
+    yaw_extrinsic_stddev_rad: 0.01
+    map_sigma_m: 2.0
+    tf_timeout_s: 0.05
+    allow_tf_fallback: true
+
+    object_classes:
+      - synthetic_box
+      - person
+      - dynamic_person
+      - chair
+      - table
+      - box
+      - cabinet
+      - sofa
+      - door
+      - low_wall
+    surface_classes:
+      - wall
+      - floor
+      - ceiling
+      - surface
+    ground_contact_classes:
+      - synthetic_box
+      - person
+      - dynamic_person
+      - chair
+      - table
+      - box
+      - cabinet
+      - sofa
+      - low_wall
+    dynamic_classes:
+      - dynamic_person
+      - person
+
+    debug_publish: true
+    selected_lidar_sector_topic: /debug/selected_lidar_sector
+    semantic_fusion_markers_topic: /debug/semantic_fusion_markers
+    sync_debug_topic: /debug/semantic_fusion_sync
+    debug_marker_lifetime_s: 0.25

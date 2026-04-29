@@ -1,0 +1,36 @@
+{
+  "frame_id": "map",
+  "description": "Simulation-only oracle object boxes for the height_test world. These are controlled-world geometry descriptors used to validate bbox-to-LiDAR fusion math, not final detector inputs.",
+  "objects": [
+    {
+      "class_name": "low_wall",
+      "size_xyz": [0.80, 0.18, 0.50],
+      "pose_in_map": [1.45, -0.82, 0.25, 0.0, 0.0, 0.0],
+      "dynamic": false
+    },
+    {
+      "class_name": "wall",
+      "size_xyz": [0.85, 0.18, 1.20],
+      "pose_in_map": [2.05, 0.0, 0.60, 0.0, 0.0, 0.0],
+      "dynamic": false
+    },
+    {
+      "class_name": "wall",
+      "size_xyz": [0.90, 0.18, 2.30],
+      "pose_in_map": [2.85, 0.86, 1.15, 0.0, 0.0, 0.0],
+      "dynamic": false
+    },
+    {
+      "class_name": "table",
+      "size_xyz": [0.90, 0.60, 0.78],
+      "pose_in_map": [2.25, -1.45, 0.39, 0.0, 0.0, 0.0],
+      "dynamic": false
+    },
+    {
+      "class_name": "box",
+      "size_xyz": [0.55, 0.55, 0.60],
+      "pose_in_map": [1.55, 1.25, 0.30, 0.0, 0.0, 0.0],
+      "dynamic": false
+    }
+  ]
+}

@@ -12,12 +12,13 @@ def generate_launch_description():
     y = LaunchConfiguration("y")
     z = LaunchConfiguration("z")
     yaw = LaunchConfiguration("yaw")
+    bridge_config = LaunchConfiguration("bridge_config")
 
     xacro_file = PathJoinSubstitution(
         [FindPackageShare("monolidar_25d_description"), "urdf", "monolidar_25d.urdf.xacro"]
     )
     robot_description = Command([FindExecutable(name="xacro"), " ", xacro_file])
-    bridge_config = PathJoinSubstitution(
+    default_bridge_config = PathJoinSubstitution(
         [FindPackageShare("monolidar_25d_bringup"), "config", "gz_bridge.yaml"]
     )
 
@@ -27,8 +28,16 @@ def generate_launch_description():
             DeclareLaunchArgument("use_sim_time", default_value="true"),
             DeclareLaunchArgument("x", default_value="0.0"),
             DeclareLaunchArgument("y", default_value="0.0"),
-            DeclareLaunchArgument("z", default_value="0.08"),
+            DeclareLaunchArgument("z", default_value="0.03"),
             DeclareLaunchArgument("yaw", default_value="0.0"),
+            DeclareLaunchArgument(
+                "bridge_config",
+                default_value=default_bridge_config,
+                description=(
+                    "ros_gz_bridge YAML config. full_sim uses the no-odom config when "
+                    "SLAM owns /odom."
+                ),
+            ),
             Node(
                 package="robot_state_publisher",
                 executable="robot_state_publisher",

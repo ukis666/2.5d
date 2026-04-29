@@ -1,0 +1,19 @@
+ablation_runner:
+  ros__parameters:
+    config_id: A2
+    config_name: A2_bbox_sector_min_range
+    description: "BBox-to-LiDAR sector fusion with minimum valid range in the sector."
+    enabled: true
+    detector_mode: none
+    enable_memory: true
+    exclude_recorded_detections: false
+    world: height_test
+
+semantic_fusion_node:
+  ros__parameters:
+    sector_mode: "bbox"
+    range_selection_mode: "quantile"
+    object_range_quantile: 0.0
+    other_range_quantile: 0.0
+    surface_range_quantile: 0.0
+    height_range_source: "camera_distance"

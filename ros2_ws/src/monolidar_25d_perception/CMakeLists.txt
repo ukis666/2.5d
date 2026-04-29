@@ -4,8 +4,16 @@ project(monolidar_25d_perception)
 find_package(ament_cmake REQUIRED)
 
 install(
-  PROGRAMS scripts/dummy_detector_node.py
+  PROGRAMS
+    scripts/color_surface_detector_node.py
+    scripts/dummy_detector_node.py
+    scripts/oracle_detector_node.py
   DESTINATION lib/${PROJECT_NAME}
+)
+
+install(
+  DIRECTORY config
+  DESTINATION share/${PROJECT_NAME}
 )
 
 ament_package()

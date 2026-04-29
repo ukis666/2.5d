@@ -19,6 +19,24 @@ Fusion: bbox/mask -> LiDAR sector -> robust range -> 2.5D semantic observation
 Memory: spatial-hash semantic object memory over the 2D SLAM map
 ```
 
+The required final algorithmic chain is:
+
+```text
+S_2.5D =
+SpatialMemory(
+  CameraLiDARSectorFuse(
+    Det(I),
+    DF-SLAM_2D(YawDeskew_IMU(L)),
+    U
+  )
+)
+```
+
+The current repository state is a working pre-SLAM Gazebo/RViz simulation skeleton. Preserve the
+existing launch flow while replacing placeholders with narrow, buildable vertical slices. The
+fixed-height LiDAR extrusion/debug mapper is only a baseline/debug layer; it is not the final
+semantic 2.5D method.
+
 Do not fake final research claims. Use placeholder implementations only when they are explicitly marked `TODO` and are buildable.
 
 ## Source Of Truth
@@ -70,10 +88,14 @@ Do not implement the full system in one pass. Build the skeleton first, then add
 - Do not use global `pip` installs. They can break ROS 2 Python packages such as `cv_bridge`.
 - Prefer ROS/Ubuntu packages through `rosdep` and `apt` where available.
 - If a Python dependency is unavoidable, isolate it and document the choice. Do not mutate the system Python environment.
+- Do not rewrite the whole repository for a narrow task.
+- Do not remove or break the current working Gazebo/RViz launch flow unless the user explicitly asks for that migration.
+- Dummy outputs are allowed only for smoke tests. They must be clearly named, documented as non-final, and excluded from research claims.
+- Gazebo ground truth may be consumed only by evaluation nodes or an explicit oracle detector/debug mode. It must not feed SLAM, fusion, memory, or final mapping nodes.
 
 ## Build Discipline
 
-Every implementation step must end with:
+Every implementation step or sprint must end with:
 
 ```bash
 cd ros2_ws
@@ -96,26 +118,48 @@ source install/setup.bash
 
 Keep changes small and buildable. If a package is added, include the minimal `package.xml`, `CMakeLists.txt` or `setup.py`, install rules, and any message generation wiring needed for `colcon build` to pass.
 
-## ROS 2 Contracts From The Docs
+## ROS 2 Topic Contracts
 
-Use these topic contracts unless the docs are intentionally revised:
+Use these topic contracts unless the docs are intentionally revised. Frame IDs are part of the contract for sensor inputs.
+
+Input topics:
 
 ```text
-/scan                         sensor_msgs/LaserScan
-/imu/data                     sensor_msgs/Imu
-/camera/image_raw             sensor_msgs/Image
-/camera/camera_info           sensor_msgs/CameraInfo
-/detections                   monolidar_25d_msgs/Detection2DArray
-/semantic_observations        monolidar_25d_msgs/SemanticObservation or array message
-/semantic_objects             monolidar_25d_msgs/SemanticObjectArray
-/semantic_markers             visualization_msgs/MarkerArray
-/map                          nav_msgs/OccupancyGrid
-/tf, /tf_static               TF
-/sim/ground_truth/robot       evaluation-only ground truth
-/sim/ground_truth/objects     evaluation-only ground truth
+/scan                         sensor_msgs/LaserScan              frame_id=laser_frame
+/imu/data                     sensor_msgs/Imu                    frame_id=imu_link
+/camera/image_raw             sensor_msgs/Image                  frame_id=camera_optical_frame
+/camera/camera_info           sensor_msgs/CameraInfo             frame_id=camera_optical_frame
+/tf                           tf2_msgs/TFMessage
+/tf_static                    tf2_msgs/TFMessage
 ```
 
-Ground truth from Gazebo must be consumed only by evaluation and oracle tooling. Do not feed ground truth into mapping, fusion, or semantic memory nodes.
+Semantic pipeline topics:
+
+```text
+/detections                   monolidar_25d_msgs/Detection2DArray
+/semantic_observations        monolidar_25d_msgs/SemanticObservation
+/semantic_objects             monolidar_25d_msgs/SemanticObjectArray
+/semantic_markers             visualization_msgs/MarkerArray
+```
+
+Geometry, SLAM, and mapping topics:
+
+```text
+/map                          nav_msgs/OccupancyGrid
+/map_25d_baseline_points      sensor_msgs/PointCloud2            baseline/debug only
+/map_25d_baseline_markers     visualization_msgs/MarkerArray     baseline/debug only
+/semantic_25d_points          sensor_msgs/PointCloud2            final semantic 2.5D output
+/semantic_25d_markers         visualization_msgs/MarkerArray     final semantic 2.5D output
+```
+
+Evaluation-only topics and artifacts:
+
+```text
+/sim/ground_truth/robot       evaluation/oracle-only ground truth
+/sim/ground_truth/objects     evaluation/oracle-only ground truth
+/metrics                      evaluation metrics topic
+metrics CSV files             evaluation artifacts
+```
 
 ## Frame Conventions
 
@@ -163,6 +207,12 @@ Important implementation concepts from the docs:
 
 Use Gazebo simulation as a validation harness, not as hidden input to the algorithm.
 
+Detector modes must be explicit:
+
+- `dummy`: synthetic smoke-test detections only; never use for reported results.
+- `oracle`: simulation/debug detector that may use Gazebo truth; keep it opt-in and label outputs as oracle-assisted.
+- real/image detector: consumes camera imagery only and must not consume ground truth.
+
 Planned worlds from the docs:
 
 - `empty_room`
@@ -179,7 +229,6 @@ Evaluation should report pose, object position, height, semantic precision/recal
 - Prefer small package-by-package commits or patches.
 - Keep placeholder nodes explicit and honest: publish nothing or minimal diagnostics unless the behavior is actually implemented.
 - Use parameters for calibration, thresholds, frame IDs, and topic names.
-- Add diagnostics/debug topics when implementing SLAM and fusion behavior.
+- Every scientific module must expose useful diagnostics or debug topics. At minimum, SLAM should expose pose/scan-match diagnostics, fusion should expose rejection/range-sector diagnostics, memory should expose association/update diagnostics, and evaluation should expose metric summaries/artifacts.
 - Avoid broad refactors while building the initial skeleton.
 - Keep generated or vendored artifacts out of source unless the repository already establishes a pattern for them.
-

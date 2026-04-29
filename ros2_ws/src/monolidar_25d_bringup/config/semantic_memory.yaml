@@ -1,0 +1,68 @@
+semantic_memory_node:
+  ros__parameters:
+    tau_C_default: 0.75
+    per_class_tau_C:
+      - "wall:1.20"
+      - "low_wall:0.90"
+      - "table:0.85"
+      - "chair:0.75"
+      - "box:0.70"
+      - "synthetic_box:0.70"
+      - "person:0.80"
+      - "dynamic_person:0.80"
+    tau_M: 3.0
+    tau_memory_insert: 0.20
+
+    w_max: 20.0
+    w_min: 0.05
+    w_persist: 3.0
+    lambda_static: 0.005
+    lambda_dynamic: 0.5
+
+    marker_rate: 3.0
+    H_room: 2.4
+    H_room_margin: 0.15
+    covariance_floor_m2: 0.0025
+
+    dynamic_classes:
+      - dynamic_person
+      - person
+
+    debug_publish: true
+    semantic_association_topic: /debug/semantic_association
+    semantic_memory_stats_topic: /debug/semantic_memory_stats
+
+semantic_25d_renderer_node:
+  ros__parameters:
+    semantic_objects_topic: /semantic_objects
+    semantic_25d_markers_topic: /semantic_25d_markers
+    semantic_25d_points_topic: /semantic_25d_points
+    frame_id: map
+
+    # Sparse box-surface sampling for RViz validation. Heights come from
+    # SemanticObject.z_min/z_max; these steps only control point density.
+    z_step_m: 0.10
+    surface_step_m: 0.10
+    min_render_height_m: 0.03
+    max_points: 180000
+
+    # Semantic memory confidence is accumulated weight, so w_persist is the
+    # default full-alpha scale.
+    confidence_full_scale: 3.0
+    min_alpha: 0.35
+    max_alpha: 0.90
+
+    default_size_xy: 0.35
+    class_size_xy:
+      - "wall:0.22,0.85"
+      - "low_wall:0.22,0.80"
+      - "table:0.90,0.60"
+      - "chair:0.45,0.45"
+      - "box:0.55,0.55"
+      - "synthetic_box:0.55,0.55"
+      - "person:0.45,0.45"
+      - "dynamic_person:0.45,0.45"
+
+    publish_pointcloud: true
+    publish_markers: true
+    publish_empty_on_empty: true
