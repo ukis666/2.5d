@@ -1,0 +1,86 @@
+# Conservative real-hardware contract for Raspberry Pi 5 + Camera Module 3 +
+# A1M8-style 2D LiDAR + IMU.
+#
+# This file is a bringup/calibration placeholder, not evidence of hardware
+# validation. Values marked TODO must be measured on the assembled robot before
+# reporting real-hardware results.
+
+real_hardware_contract:
+  ros__parameters:
+    platform: raspberry_pi_5
+    lidar_model: rplidar_a1m8_style
+    camera_model: raspberry_pi_camera_module_3
+    imu_model: TODO_select_and_document
+    validation_status: skeleton_not_hardware_validated
+
+    frame.map: map
+    frame.odom: odom
+    frame.base_footprint: base_footprint
+    frame.base_link: base_link
+    frame.laser: laser_frame
+    frame.imu: imu_link
+    frame.camera_link: camera_link
+    frame.camera_optical: camera_optical_frame
+
+    topic.scan: /scan
+    topic.imu: /imu/data
+    topic.camera_image: /camera/image_raw
+    topic.camera_info: /camera/camera_info
+    topic.tf: /tf
+    topic.tf_static: /tf_static
+    topic.detections: /detections
+    topic.semantic_observations: /semantic_observations
+    topic.semantic_objects: /semantic_objects
+
+    lidar.rate_hz_expected: 10.0
+    lidar.samples_expected: 360
+    lidar.range_min_m_expected: 0.15
+    lidar.range_max_m_expected: 12.0
+    imu.rate_hz_expected: 100.0
+    camera.rate_hz_expected: 30.0
+    camera.width_px_expected: 640
+    camera.height_px_expected: 480
+
+    calibration.status: TODO_measure_on_physical_robot
+    calibration.base_to_laser_xyz_m: [0.08, 0.0, 0.085]
+    calibration.base_to_laser_rpy_rad: [0.0, 0.0, 0.0]
+    calibration.base_to_imu_xyz_m: [0.0, 0.0, 0.025]
+    calibration.base_to_imu_rpy_rad: [0.0, 0.0, 0.0]
+    calibration.base_to_camera_link_xyz_m: [0.17, 0.0, 0.07]
+    calibration.base_to_camera_link_rpy_rad: [0.0, 0.0, 0.0]
+    calibration.camera_link_to_optical_rpy_rad: [-1.57079632679, 0.0, -1.57079632679]
+    calibration.camera_intrinsics_source: /camera/camera_info
+    calibration.camera_horizontal_sign: TODO_verify_left_right_convention
+    calibration.camera_lidar_time_offset_s: TODO_measure_or_bound
+
+lidar_imu_slam_node:
+  ros__parameters:
+    scan_topic: /scan
+    imu_topic: /imu/data
+    map_frame_id: map
+    odom_frame_id: odom
+    base_frame_id: base_link
+    tracking_frame_id: base_footprint
+    publish_map_to_odom_tf: true
+    publish_odom_to_base_tf: true
+    enable_deskew: true
+    deskew_mode: yaw_only_imu
+
+semantic_fusion_node:
+  ros__parameters:
+    h_C: 0.17
+    camera_center_base_xy: [0.17, 0.0]
+    theta_C: 0.0
+    theta_L: 0.0
+    beta_C: 0.0
+    beta_B: 0.0
+    tf_timeout_s: 0.05
+    allow_tf_fallback: false
+
+yolo_detector_node:
+  ros__parameters:
+    image_topic: /camera/image_raw
+    camera_info_topic: /camera/camera_info
+    detections_topic: /detections
+    device: cpu
+    publish_debug_image: false

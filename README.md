@@ -44,6 +44,8 @@ The fixed-height LiDAR extrusion mapper is a baseline/debug visualization only.
   descriptors; it is not a final image detector.
 - Pre-SLAM mode uses Gazebo odometry/TF plus a temporary `map -> odom` static
   transform. It is not a replacement for the planned LiDAR-IMU SLAM stack.
+- The real hardware launch is a skeleton for Raspberry Pi 5 bringup until it is
+  actually run and validated on physical sensors.
 - Placeholder or dummy outputs are for smoke tests only and are not research
   results.
 
@@ -88,6 +90,24 @@ source install/setup.bash
 Do not use global `pip` installs for this workspace. Prefer ROS/Ubuntu packages
 through `rosdep` and `apt`; isolate and document any unavoidable Python
 dependency.
+
+## Real Hardware Skeleton
+
+Gazebo remains the primary tested path. The real robot launch is a conservative
+bringup skeleton for Raspberry Pi 5 + Camera Module 3 + A1M8-style LiDAR + IMU;
+it does not start fake sensor data or external driver nodes by default.
+
+```bash
+source /opt/ros/jazzy/setup.bash
+cd /home/uki/codex_ws/2_5d/ros2_ws
+source install/setup.bash
+ros2 launch monolidar_25d_bringup real_robot.launch.py --show-args
+```
+
+The hardware contract placeholder is installed from
+`monolidar_25d_bringup/config/real_robot/rpi5_a1m8_camera3.yaml`. Bringup steps,
+bag recording, replay, TF checks, and unvalidated hardware items are documented
+in `docs/real_hardware_bringup.md`.
 
 ## Run Pre-SLAM Simulation
 
