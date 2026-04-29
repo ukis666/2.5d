@@ -1,0 +1,15 @@
+# Runtime YOLO detector parameters. The ONNX model is an ignored artifact
+# produced by tools/yolo/export_yolo_onnx.sh; it is not committed.
+yolo_detector_node:
+  ros__parameters:
+    model_path: models/yolo/monolidar_yolo_sim.onnx
+    image_topic: /camera/image_raw
+    camera_info_topic: /camera/camera_info
+    detections_topic: /detections
+    class_config_path: package://monolidar_25d_bringup/config/detector_classes.yaml
+    input_size: 640
+    confidence_threshold: 0.25
+    nms_iou_threshold: 0.45
+    frame_id: camera_optical_frame
+    use_ground_truth: false
+    detector_origin: synthetic_or_real_trained_yolo

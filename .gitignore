@@ -9,10 +9,13 @@ bags/
 *.db3
 .DS_Store
 # Experiment artifacts
+.venv_yolo/
 datasets/
 frames.pdf
 frames_*.pdf
 .gazebo/
+models/yolo/
+runs/
 *.onnx
 *.pt
 # Gazebo / ROS runtime

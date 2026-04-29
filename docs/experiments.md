@@ -59,6 +59,62 @@ Datasets under `datasets/` and model weights such as `*.pt` or `*.onnx` are
 ignored by git. Commit only small configs or documentation needed to reproduce
 the export.
 
+## YOLO Training And ONNX Export
+
+YOLO training is offline detector-development tooling. It must use the isolated
+repository venv created by `tools/yolo/create_yolo_venv.sh`; do not install
+Ultralytics or ONNX packages globally, and do not source `.venv_yolo` in normal
+ROS 2 terminals unless you explicitly intend to run this tooling.
+
+Create the venv:
+
+```bash
+cd /home/uki/codex_ws/2_5d
+bash tools/yolo/create_yolo_venv.sh
+```
+
+Train or fine-tune from an exported Gazebo dataset:
+
+```bash
+cd /home/uki/codex_ws/2_5d
+bash tools/yolo/train_yolo_sim.sh \
+  --data datasets/yolo_height_test_debug/data.yaml \
+  --model yolov8n.pt \
+  --epochs 50 \
+  --imgsz 640 \
+  --device cpu \
+  --project runs/yolo_2_5d
+```
+
+Use `--device 0` only on a machine where the isolated venv has a compatible
+CUDA PyTorch installation. Training artifacts under `runs/` are ignored.
+
+Export the trained checkpoint to ONNX:
+
+```bash
+cd /home/uki/codex_ws/2_5d
+bash tools/yolo/export_yolo_onnx.sh \
+  --model runs/yolo_2_5d/sim_finetune/weights/best.pt \
+  --output models/yolo/monolidar_yolo_sim.onnx \
+  --imgsz 640 \
+  --device cpu
+```
+
+The default runtime config
+`ros2_ws/src/monolidar_25d_bringup/config/yolo_detector.yaml` points to
+`models/yolo/monolidar_yolo_sim.onnx`, but the ONNX file is an ignored artifact
+and is not required to be committed.
+
+Report detector provenance explicitly:
+
+- `synthetic-trained`: trained or fine-tuned with Gazebo oracle labels. Report
+  only as controlled simulation detector validation, not as real detector
+  performance.
+- `real-trained`: trained on real camera images with independently created
+  labels and evaluated on held-out real data.
+- `mixed-trained`: disclose all synthetic and real sources. Do not present it
+  as real-world evidence without held-out real evaluation.
+
 ## Common Metrics
 
 Report only metrics that are actually produced by the run. Do not fill missing
