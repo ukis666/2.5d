@@ -174,6 +174,56 @@ ros2 topic echo /detections --once
 ros2 topic echo /debug/oracle_detection_markers --once
 ```
 
+## Export Synthetic YOLO Dataset
+
+The exporter is offline dataset tooling for controlled Gazebo worlds. It
+attaches to a running simulation, records `/camera/image_raw`, pairs frames with
+oracle-projection `/detections`, and writes YOLO-format images and labels under
+`datasets/`. It does not launch runtime mapping and must not be imported by
+fusion, memory, renderer, or SLAM nodes.
+
+Strict warning: these labels are synthetic simulation labels from controlled
+world geometry/oracle projection. They are suitable for controlled Gazebo YOLO
+training or validation only. They are not evidence of a real-world trained
+detector and must not be reported as final detector performance.
+
+Start the simulation in one terminal:
+
+```bash
+source /opt/ros/jazzy/setup.bash
+cd /home/uki/codex_ws/2_5d/ros2_ws
+source install/setup.bash
+ros2 launch monolidar_25d_bringup full_sim.launch.py \
+  world:=height_test detector_mode:=oracle use_sim_time:=true rviz:=false
+```
+
+Then run the attach-only exporter from the repository root:
+
+```bash
+cd /home/uki/codex_ws/2_5d
+python3 scripts/export_yolo_dataset_from_gazebo.py \
+  --world height_test \
+  --output datasets/yolo_height_test_debug \
+  --frames 20 \
+  --rate 2 \
+  --detector-source oracle_projection
+```
+
+The dataset layout is:
+
+```text
+images/train
+images/val
+labels/train
+labels/val
+data.yaml
+dataset_manifest.json
+```
+
+`dataset_manifest.json` records the world, git commit, class map, image size,
+label source, timestamp, and the synthetic-label warning. Generated datasets and
+model weights are ignored by git.
+
 ## Run Color Detector
 
 The color detector consumes camera imagery only and segments controlled

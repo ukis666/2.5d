@@ -9,9 +9,12 @@ bags/
 *.db3
 .DS_Store
 # Experiment artifacts
+datasets/
 frames.pdf
 frames_*.pdf
 .gazebo/
+*.onnx
+*.pt
 # Gazebo / ROS runtime
 .idea/
 install_into_repo.sh

@@ -13,6 +13,52 @@ Record bags under `ros2_ws/bags/` or repository-root `bags/`. Write metrics
 under `results/`. Both directories are ignored by default because they are
 runtime artifacts.
 
+## Synthetic YOLO Dataset Export
+
+`scripts/export_yolo_dataset_from_gazebo.py` is offline tooling for detector
+development. It runs in attach-only mode: first start a controlled Gazebo world
+with `detector_mode:=oracle`, then run the exporter from the repository root to
+record `/camera/image_raw` and oracle-projection `/detections` into YOLO
+`images/train`, `images/val`, `labels/train`, `labels/val`, `data.yaml`, and
+`dataset_manifest.json`.
+
+Strict warning: exported labels are synthetic simulation labels generated from
+controlled-world geometry/oracle projection. They are suitable for controlled
+Gazebo YOLO training or validation only. They are not real-world training
+evidence, not final detector performance, and must never be fed into runtime
+mapping, fusion, memory, or renderer nodes.
+
+Example:
+
+```bash
+source /opt/ros/jazzy/setup.bash
+cd /home/uki/codex_ws/2_5d/ros2_ws
+source install/setup.bash
+ros2 launch monolidar_25d_bringup full_sim.launch.py \
+  world:=height_test detector_mode:=oracle use_sim_time:=true rviz:=false
+```
+
+In another terminal:
+
+```bash
+source /opt/ros/jazzy/setup.bash
+cd /home/uki/codex_ws/2_5d/ros2_ws
+source install/setup.bash
+cd /home/uki/codex_ws/2_5d
+python3 scripts/export_yolo_dataset_from_gazebo.py \
+  --world height_test \
+  --output datasets/yolo_height_test_debug \
+  --frames 20 \
+  --rate 2 \
+  --detector-source oracle_projection \
+  --min-box-area 4 \
+  --train-val-split 0.8
+```
+
+Datasets under `datasets/` and model weights such as `*.pt` or `*.onnx` are
+ignored by git. Commit only small configs or documentation needed to reproduce
+the export.
+
 ## Common Metrics
 
 Report only metrics that are actually produced by the run. Do not fill missing
