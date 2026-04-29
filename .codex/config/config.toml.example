@@ -1,0 +1,10 @@
+# Example Codex config.
+# Do not blindly copy this globally unless you accept non-interactive writes in trusted repos.
+#
+# Safer approach: use scripts/run_codex_chain.sh, which passes these flags per command.
+
+approval_policy = "never"
+sandbox_mode = "workspace-write"
+
+[sandbox_workspace_write]
+network_access = true

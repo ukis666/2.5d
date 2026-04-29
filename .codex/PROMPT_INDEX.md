@@ -1,0 +1,14 @@
+# Codex sprint prompt index
+- `00_repository_audit.md` — # PROMPT 0 — Repository audit + AGENTS/README contract
+- `01_height_test_world_ve_controlled_test_worlds.md` — PROMPT 1 — height_test.world ve controlled test worlds
+- `02_oracle_detector_ground_truth_sadece_geometri_do_rulama_i_in.md` — PROMPT 2 — Oracle detector: ground truth sadece geometri doğrulama için
+- `03_ger_ek_semantic_fusion_matemati_i.md` — PROMPT 3 — Gerçek semantic fusion matematiği
+- `04_semantic_memory_spatial_hash_weighted_update.md` — PROMPT 4 — Semantic memory: spatial hash + weighted update
+- `05_height_aware_2_5d_renderer.md` — PROMPT 5 — Height-aware 2.5D renderer
+- `06_image_based_simulation_detector_oracle_dan_k.md` — PROMPT 6 — Image-based simulation detector, oracle’dan çıkış
+- `07_rosbag_record_replay_ve_reproducibility.md` — PROMPT 7 — Rosbag record/replay ve reproducibility
+- `08_evaluation_node_ve_metrics_csv.md` — PROMPT 8 — Evaluation node ve metrics CSV
+- `09_ablation_runner.md` — PROMPT 9 — Ablation runner
+- `10_lidar_imu_slam_skeleton_debug_hen_z_full_performans_de_il.md` — PROMPT 10 — LiDAR-IMU SLAM skeleton + debug, henüz full performans değil
+- `11_stress_sync_de_skew_ablation.md` — PROMPT 11 — Stress sync + de-skew ablation
+- `12_final_documentation_for_academic_reproducibility.md` — PROMPT 12 — Final documentation for academic reproducibility

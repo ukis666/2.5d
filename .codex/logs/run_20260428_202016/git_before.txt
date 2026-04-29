@@ -1,0 +1,16 @@
+[INFO] Git branch before run:
+main
+[INFO] Git status before run:
+ M AGENTS.md
+ M README.md
+ M ros2_ws/src/monolidar_25d_bringup/launch/spawn_robot.launch.py
+ M ros2_ws/src/monolidar_25d_description/urdf/monolidar_25d.urdf.xacro
+ M ros2_ws/src/monolidar_25d_memory/src/semantic_memory_node.cpp
+ M ros2_ws/src/monolidar_25d_slam/CMakeLists.txt
+ M ros2_ws/src/monolidar_25d_slam/package.xml
+?? .codex/
+?? README_AUTOMATION.md
+?? install_into_repo.sh
+?? ros2_ws/src/monolidar_25d_bringup/launch/geometry_25d.launch.py
+?? ros2_ws/src/monolidar_25d_slam/src/scan_25d_mapper_node.cpp
+?? scripts/

@@ -1,44 +1,49 @@
-
-*~
-*.a
-*.bag
-bags/
-# C/C++
-.codex/logs/
-.codex/RESUME_FROM
-*.db3
-.DS_Store
-# Experiment artifacts
-frames.pdf
-frames_*.pdf
-.gazebo/
-# Gazebo / ROS runtime
-.idea/
-install_into_repo.sh
-# Local Codex automation/logs
-*.log
-# Logs
-*.mcap
-.mypy_cache/
-*.o
-# OS/editor
-*.out
-*.pyc
-__pycache__/
-*.pyd
-*.pyo
-.pytest_cache/
-# Python
-README_AUTOMATION.md
-results/
-# ROS 2 build artifacts
 # ROS 2 / colcon
 ros2_ws/build/
 ros2_ws/install/
 ros2_ws/log/
-rosbag2_*/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
 .ruff_cache/
-# RViz generated
+
+# C/C++
+*.o
 *.so
+*.a
+*.out
+
+# Gazebo / ROS runtime
+.gazebo/
+*.bag
+*.db3
+*.mcap
+bags/
+rosbag2_*/
+
+# RViz generated
+frames.pdf
+frames_*.pdf
+
+# Logs
+*.log
 *.tmp
+
+# OS/editor
+.DS_Store
 .vscode/
+.idea/
+*~
+
+# ROS 2 build artifacts
+build/
+install/
+log/
+.venv/
+__pycache__/
+*.pyc
