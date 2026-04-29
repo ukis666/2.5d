@@ -438,15 +438,35 @@ ros2 launch monolidar_25d_bringup geometry_25d.launch.py \
 
 Evaluation is explicitly evaluation-only. It may subscribe to
 `/sim/ground_truth/robot` and `/sim/ground_truth/objects` when those topics are
-available, and writes a metrics CSV.
+available, and writes a metrics CSV. Controlled-world object GT can be started
+only from this evaluation workflow:
 
 ```bash
 source /opt/ros/jazzy/setup.bash
 cd /home/uki/codex_ws/2_5d/ros2_ws
 source install/setup.bash
 ros2 launch monolidar_25d_bringup eval.launch.py \
-  use_sim_time:=true output_csv:=results/eval_metrics.csv
+  use_sim_time:=true \
+  publish_sim_ground_truth:=true \
+  output_csv:=results/eval_metrics.csv
 ```
+
+`publish_sim_ground_truth:=true` publishes `/sim/ground_truth/objects` from a
+controlled-world JSON descriptor. The default descriptor is for `height_test`;
+override `sim_ground_truth_config:=/path/to/objects.json` for other worlds.
+Robot pose GT is optional and disabled by default because it is only valid when
+the TF source is Gazebo/control truth:
+
+```bash
+ros2 launch monolidar_25d_bringup eval.launch.py \
+  use_sim_time:=true \
+  publish_sim_ground_truth:=true \
+  publish_robot_ground_truth_from_tf:=true
+```
+
+Ground-truth topics are forbidden inputs for SLAM, fusion, semantic memory, and
+the semantic 2.5D renderer. They may be consumed only by evaluation nodes or
+explicit oracle/debug tooling.
 
 Metrics are also published as diagnostics on `/metrics`.
 
@@ -509,6 +529,9 @@ Debug, baseline, and evaluation topics:
 /sim/ground_truth/robot
 /sim/ground_truth/objects
 ```
+
+`/sim/ground_truth/*` topics are evaluation-only and are published by
+`eval.launch.py` only when `publish_sim_ground_truth:=true`.
 
 Verify frame IDs:
 

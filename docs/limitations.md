@@ -75,5 +75,11 @@ Missing ground-truth topics, incomplete detector outputs, or skipped ablations
 must remain visible in the artifacts. Do not replace missing metrics with dummy
 success values.
 
+Controlled simulation ground truth is published only by the evaluation launch
+path and only when `publish_sim_ground_truth:=true`. `/sim/ground_truth/*`
+topics are not part of the algorithmic pipeline and must not be consumed by
+SLAM, fusion, memory, or rendering nodes. Robot-pose GT is optional because a TF
+source is valid for pose metrics only when it is Gazebo/control truth.
+
 Runtime metrics such as CPU and memory may require an external profiler or
 wrapper; when they are not collected, mark them as not collected.

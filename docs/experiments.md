@@ -146,6 +146,20 @@ distance `d_C` for height.
 Report only metrics that are actually produced by the run. Do not fill missing
 ground-truth metrics with placeholders.
 
+For controlled Gazebo worlds, evaluation-only GT can be published with:
+
+```bash
+ros2 launch monolidar_25d_bringup eval.launch.py \
+  use_sim_time:=true \
+  publish_sim_ground_truth:=true \
+  output_csv:=results/height_test_eval.csv
+```
+
+The default controlled-world descriptor is `height_test`; use
+`sim_ground_truth_config:=/path/to/objects.json` for other worlds. These
+`/sim/ground_truth/*` topics are forbidden inputs for fusion, memory, mapping,
+and rendering. Missing GT must remain as missing or `NaN` metrics.
+
 Core metrics:
 
 - Pose: latest position error, latest yaw error, position RMSE, yaw RMSE.

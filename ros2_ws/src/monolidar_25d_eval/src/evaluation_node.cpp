@@ -550,7 +550,15 @@ private:
     metrics.gt_count = latest_gt_objects_ ? latest_gt_objects_->objects.size() : 0U;
     metrics.gt_available = static_cast<bool>(latest_gt_objects_);
 
-    if (!latest_gt_objects_ || !latest_objects_) {
+    if (!latest_gt_objects_) {
+      return metrics;
+    }
+
+    if (!latest_objects_) {
+      metrics.false_negative = metrics.gt_count;
+      metrics.precision = 0.0;
+      metrics.recall = 0.0;
+      metrics.f1 = 0.0;
       return metrics;
     }
 

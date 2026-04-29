@@ -100,6 +100,13 @@ Ground truth topics may be consumed only by `monolidar_25d_eval` or explicit
 oracle/debug detector modes. They must not feed SLAM, fusion, memory, or
 renderer nodes.
 
+`monolidar_25d_eval/sim_ground_truth_publisher_node.py` is launched only from
+`monolidar_25d_bringup/launch/eval.launch.py` when
+`publish_sim_ground_truth:=true`. It publishes controlled-world object
+descriptors with `class_name`, `position_map`, height bounds, `dynamic`, and
+`persistent` fields. Optional robot GT from TF is disabled by default and is
+valid only when the TF source is Gazebo/control truth.
+
 ## Frame Tree
 
 ```text

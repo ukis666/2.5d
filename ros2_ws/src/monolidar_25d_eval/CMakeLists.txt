@@ -22,4 +22,10 @@ install(
   DESTINATION lib/${PROJECT_NAME}
 )
 
+install(
+  PROGRAMS
+    scripts/sim_ground_truth_publisher_node.py
+  DESTINATION lib/${PROJECT_NAME}
+)
+
 ament_package()
